@@ -27,7 +27,7 @@
 <section id="load" class="sheet show"><div><div id="bar"><i></i></div><p id="pct">น้ำกำลังขึ้น</p></div></section>
 <section id="title" class="sheet"><div>
   <h1><img src="assets/logo.svg" alt="เฮี้ยนใต้น้ำ"><span aria-hidden="true"><img src="assets/logo.svg" alt=""></span></h1>
-  <nav><button id="cont" hidden>เล่นต่อ</button><button id="start">พายเรือเข้าไป</button><button class="opt">ตั้งค่า</button></nav>
+  <nav><button id="cont" hidden>เล่นต่อ</button><button id="start">พายเรือเข้าไป</button><span class="two"><button class="opt">ตั้งค่า</button><button class="how">วิธีใช้ปุ่ม</button></span></nav>
   <div id="chapters" hidden>เลือกบท <button data-p="0">๑</button><button data-p="10">๒</button><button data-p="20">๓</button></div>
 </div></section>
 <section id="cards" class="sheet"><p></p><small>แตะหรือคลิกเพื่อไปต่อ</small></section>
@@ -36,7 +36,7 @@
 <section id="bag" class="sheet"><div><h2>กระเป๋า</h2><div class="cols"><div id="slots" role="group" aria-label="ของในกระเป๋า"></div><div id="info" aria-live="polite"><div id="itemPic"></div><h3 id="itemT"></h3><p id="itemD"></p><button id="itemRead">อ่าน</button></div></div><div id="bagGoal"></div><button id="bagX">ปิดกระเป๋า</button></div></section>
 <section id="pause" class="sheet"><div><h2 id="pTitle">หยุดพัก</h2>
   <button id="resume">เล่นต่อ</button>
-  <p class="keys">WASD เดิน · Shift วิ่ง · E หรือคลิก ใช้และหยิบ (กดค้างได้) · F เปิดปิดไฟ · Tab กระเป๋า</p>
+  <button class="how">วิธีใช้ปุ่ม</button>
   <label>เสียง<input id="sVol" type="range" min="0" max="1" step=".05"></label>
   <label>ความสว่าง<input id="sBri" type="range" min=".7" max="1.9" step=".05"></label>
   <label>ความไวการมอง<input id="sSen" type="range" min=".3" max="2.5" step=".05"></label>
@@ -44,6 +44,28 @@
   <label class="chk"><input id="sFla" type="checkbox">ลดแสงฟ้าแลบและแสงวาบ</label>
   <div class="row" id="sQ" role="group" aria-label="คุณภาพภาพ"><button data-q="low">ภาพเบา</button><button data-q="mid">ภาพกลาง</button><button data-q="high">ภาพสูง</button></div>
   <button id="toTitle">กลับหน้าแรก</button></div></section>
+<section id="help" class="sheet"><div><header><h2>วิธีใช้ปุ่ม</h2><div class="tabs" role="group" aria-label="เลือกเครื่องที่เล่น"><button data-h="pc">คอม</button><button data-h="touch">มือถือ / ไอแพด</button></div><button id="helpX">กลับ</button></header>
+<dl id="helpPc"><div><dt><span class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></dt><dd><b>เดิน</b><span>W ไปหน้า S ถอยหลัง A ซ้าย D ขวา</span></dd></div>
+<div><dt><svg class="mouse" viewBox="0 0 44 44" aria-hidden="true"><path class="ar" d="M7 17l-5 5 5 5M37 17l5 5-5 5M2 22h6M36 22h6"/><rect x="13" y="7" width="18" height="30" rx="9"/><path d="M22 7v11.6M13 18.6h18"/></svg></dt><dd><b>มองรอบตัว</b><span>คลิกที่จอหนึ่งครั้งก่อน แล้วขยับเมาส์ ถ้าภาพไม่หันตาม ให้กดเมาส์ค้างแล้วลาก</span></dd></div>
+<div><dt><kbd>E</kbd><u>หรือ</u><svg class="mouse" viewBox="0 0 44 44" role="img" aria-label="คลิกซ้าย"><rect x="13" y="7" width="18" height="30" rx="9"/><path class="hot" d="M21.3 7.4v11.2H13.4V16a8.6 8.6 0 0 1 7.9-8.6z"/><path d="M22 7v11.6M13 18.6h18"/></svg></dt><dd><b>ใช้ หยิบ เปิด อ่าน</b><span>เล็งให้ข้อความขึ้นกลางจอแล้วกด ถ้าเขียนว่า (ค้างไว้) ให้กดค้างจนเส้นเต็ม</span></dd></div>
+<div><dt><kbd>Shift</kbd></dt><dd><b>วิ่ง</b><span>กดค้างพร้อมปุ่มเดิน วิ่งในน้ำ ผีจะรู้ตัวเร็วขึ้น</span></dd></div>
+<div><dt><kbd>F</kbd></dt><dd><b>เปิดปิดไฟฉาย</b></dd></div>
+<div><dt><kbd>Tab</kbd><u>หรือ</u><kbd>I</kbd></dt><dd><b>เปิดกระเป๋า</b><span>คลิกของเพื่อดู กด E เพื่ออ่านกระดาษ กดซ้ำเพื่อปิด</span></dd></div>
+<div><dt><kbd>1</kbd><kbd>2</kbd></dt><dd><b>ตอบเสียงที่เรียกชื่อ</b><span>1 ขานรับ 2 เงียบไว้</span></dd></div>
+<div><dt><kbd>Esc</kbd><u>หรือ</u><kbd>P</kbd></dt><dd><b>หยุดพัก ตั้งค่า</b></dd></div></dl>
+<div id="helpTouch"><svg id="phone" viewBox="0 0 520 250" role="img" aria-label="ภาพตำแหน่งปุ่มบนจอมือถือและไอแพด"><rect class="case" x="3" y="3" width="514" height="244" rx="24"/><rect class="scr" x="16" y="14" width="488" height="222" rx="13"/><path class="half" d="M221 24v202"/>
+<g class="goal"><path d="M31 27v43"/><rect x="39" y="30" width="92" height="7"/><rect x="39" y="45" width="70" height="5"/><rect x="39" y="58" width="78" height="5"/></g>
+<g class="slots"><rect x="298" y="26" width="22" height="22"/><rect x="323" y="26" width="22" height="22"/><rect x="348" y="26" width="22" height="22"/><rect x="373" y="26" width="22" height="22"/><rect x="398" y="26" width="22" height="22"/><rect x="423" y="26" width="22" height="22"/></g><text class="btn" x="477" y="43">II</text>
+<circle class="ring" cx="92" cy="172" r="42"/><circle class="nub" cx="92" cy="172" r="17"/><path class="ar" d="M92 146v-24m-6 7l6-7 6 7M92 198v24m-6-7l6 7 6-7M66 172H42m7-6l-7 6 7 6M118 172h24m-7-6l7 6-7 6"/>
+<path class="ar" d="M262 118h82m-9-8l9 8-9 8M271 110l-9 8 9 8M303 82v72m-8-9l8 9 8-9M295 91l8-9 8 9"/>
+<circle class="ring" cx="395" cy="200" r="23"/><text class="btn" x="395" y="206">ไฟ</text><circle class="ring can" cx="457" cy="186" r="33"/><text class="btn big" x="457" y="193">ใช้</text>
+<g class="no"><circle cx="147" cy="135" r="11"/><text x="147" y="140">1</text></g><g class="no"><circle cx="327" cy="98" r="11"/><text x="327" y="103">2</text></g><g class="no"><circle cx="457" cy="139" r="11"/><text x="457" y="144">3</text></g><g class="no"><circle cx="395" cy="163" r="11"/><text x="395" y="168">4</text></g><g class="no"><circle cx="372" cy="65" r="11"/><text x="372" y="70">5</text></g><g class="no"><circle cx="477" cy="65" r="11"/><text x="477" y="70">6</text></g><g class="no"><circle cx="146" cy="50" r="11"/><text x="146" y="55">7</text></g></svg><ol><li><b>เดิน</b><span>แตะฝั่งซ้ายของจอแล้วลาก ดันนิ้วจนสุดวงคือวิ่ง</span></li>
+<li><b>มองรอบตัว</b><span>ลากนิ้วบนที่ว่างฝั่งขวาของจอ</span></li>
+<li><b>ใช้ หยิบ เปิด อ่าน</b><span>กดได้เมื่อขอบปุ่มเป็นสีส้ม ถ้าเขียนว่า (ค้างไว้) ให้กดค้าง</span></li>
+<li><b>เปิดปิดไฟฉาย</b></li>
+<li><b>เปิดกระเป๋า</b><span>แตะแถวช่องของ แล้วแตะของเพื่อดู กระดาษให้กดปุ่ม อ่าน</span></li>
+<li><b>หยุดพัก ตั้งค่า</b></li>
+<li><b>สิ่งที่ต้องทำตอนนี้</b><span>เพชรสีส้มในเกมคือจุดที่ต้องไป</span></li></ol></div></div></section>
 <section id="dead" class="sheet"><div><h2>เธอจับคลื่นน้ำของคุณได้</h2><p id="deadTip"></p><button id="again">ขึ้นจากน้ำอีกครั้ง</button></div></section>
 <section id="end" class="sheet"><div><h2 id="endT"></h2><p id="endText"></p><button id="redo" hidden>ย้อนไปขานชื่ออีกครั้ง</button><button id="replay">กลับหน้าแรก</button></div></section>
 <div id="turn"><p>หมุนมือถือเป็นแนวนอนเพื่อเล่น</p></div>
