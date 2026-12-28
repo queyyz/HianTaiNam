@@ -68,3 +68,9 @@ button:hover{color:#fff}button:focus-visible,input:focus-visible{outline:2px sol
 /* the plan at each entrance */
 #paper article:has(.map){max-width:none;width:min(1000px,94vw,150vh);padding:10px 14px}#paper .map{display:block;width:100%;height:auto}
 @media (max-height:460px){#paper:has(.map){place-content:start center;padding-top:24px}#paper article:has(.map){padding:4px 10px}#paper:has(.map) small{top:2px;bottom:auto;font-size:14px}body:has(#paper.show .map) #sub{left:4vw;right:4vw;bottom:max(4px,env(safe-area-inset-bottom));font-size:16px;line-height:1.4}}
+
+/* the films between chapters */
+#cut{position:fixed;inset:0;z-index:11;pointer-events:none}#cut::before,#cut::after{content:"";position:absolute;left:0;right:0;height:9vh;background:#000}#cut::before{top:0}#cut::after{bottom:0}
+#cut p{position:absolute;left:max(5vw,env(safe-area-inset-left));top:calc(9vh + 18px);margin:0;font-size:clamp(17px,1.9vw,22px);line-height:1.6;white-space:pre-line;text-shadow:0 0 5px #000,0 1px 8px #000;opacity:0;transition:opacity .8s}#cut p.on{opacity:1}
+#cut button{position:absolute;right:max(4vw,env(safe-area-inset-right));top:max(1.5vh,env(safe-area-inset-top));z-index:1;min-height:44px;min-width:72px;padding:4px 14px;pointer-events:auto;font-size:17px;color:var(--bone,#d9d3bd);background:rgba(0,0,0,.45);border:0;border-radius:4px;cursor:pointer}#cut kbd{margin-left:.6em}.touch #cut kbd{display:none}
+#cut:not([hidden])~#sub{bottom:calc(9vh + 14px)}

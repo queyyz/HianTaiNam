@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Film, TIERS, U, coarse, tex, roofs } from './gfx.js';
+import { Film, TIERS, U, coarse, tex, roofs, sharpen } from './gfx.js';
 import { Water } from './water.js';
 import { Weather } from './kit.js';
 import { Ghost } from './ghost.js';
@@ -7,6 +7,7 @@ import { Sound } from './audio.js';
 import { makeScares } from './scares.js';
 import { LINES, WHO } from './script.js';
 import { makeBag } from './bag.js';
+import { makeCut } from './cut.js';
 import { chapter1 } from './ch1.js';
 import { chapter2 } from './ch2.js';
 import { chapter3 } from './ch3.js';
@@ -22,6 +23,7 @@ const opt = Object.assign({ mark: true, vol: .9, bright: 1.15, sens: 1, calm: ma
 if (!TIERS[opt.q]) opt.q = 'mid';
 if (coarse) document.body.classList.add('touch');
 
+sharpen(TIERS[opt.q].aniso);
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = true;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, .06, 70); cam.rotation.order = 'YXZ'; scene.add(cam); scene.background = new THREE.Color(.004, .006, .008); scene.fog = new THREE.FogExp2(new THREE.Color(.006, .009, .012), .045);
 const film = new Film(renderer, opt.q), snd = new Sound(); let world, water, ghost, yai, cast = [], S, weather, L; // cast: Nuan, Maen, and their two doubles
@@ -53,8 +55,8 @@ const goalOf = () => L.goalNow?.(G.phase) ?? L.goals[G.phase];
 let bag; function goal() { bag?.goal(); }
 // ---------- chapters and phases. A phase can be entered live or restored from a save.
 const chapterOf = n => n < 10 || n === 30 ? 1 : n < 20 ? 2 : 3; let chapters;
-function load(id) {
-  if (L?.id === id) return; world?.dispose(); L?.unload?.(); L = chapters[id]; world = L.build(); roofs(L.roof); U.uMurk.value = L.murk ?? 1.35; for (const k of ['a', 'b', 'c']) rig[k].intensity = 0; for (const g of cast) g.off(); S?.reset(); water.set(water.level);
+function load(id, fresh) {
+  if (L?.id === id && !fresh) return; world?.dispose(); L?.unload?.(); L = chapters[id]; world = L.build(); roofs(L.roof); U.uMurk.value = L.murk ?? 1.35; for (const k of ['a', 'b', 'c']) rig[k].intensity = 0; for (const g of cast) g.off(); S?.reset(); water.set(water.level);
 }
 function keep() { if (SPAWNS[G.phase]) save.set({ phase: G.phase, answered: G.answered, bag: { ...G.bag } }); }
 function setPhase(n, restore) {
@@ -126,6 +128,8 @@ function hunt(dt, o = {}) {
 }
 /** the floor somebody else would stand on there */
 function floorY(x, z, ref) { let b = null; for (const f of world.floors) { if (f.tag === 'isle' || f.tag === 'mud' || x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1) continue; const y = f.ramp ? f.ramp(z, x) : f.y; if (y <= ref + .8 && y > ref - 2.6 && (b === null || y > b)) b = y; } return b; }
+/** what is underfoot there: the floor's own tag wins, then the chapter's ground */
+function surface(x, z, y) { let b = null, t = null; for (const f of world.floors) { if (x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1) continue; const h = f.ramp ? f.ramp(z, x) : f.y; if (h <= y + .1 && (b === null || h > b)) { b = h; t = f; } } return t?.on || ({ mud: 'mud', conc: 'conc' })[t?.tag] || (L.stone?.({ x, y, z }) ? 'conc' : 'wood'); }
 /** the torch fails for a moment; whoever stood there is gone when it comes back */
 function blink(s) { G.dark = Math.max(G.dark || 0, s); }
 /** is your light on that body? */
@@ -134,7 +138,7 @@ function lit(who, far = 9, cone = .91) { if (P.lamp < .5) return false; const d 
 function stalkTo(who, m, to, v, dt, pose) {
   const t = route(who.pos, to), x0 = who.pos.x, z0 = who.pos.z, y = floorY(x0, z0, who.pos.y - 1.2) ?? who.pos.y - 1.2; let tx = t.x, tz = t.z; if (m.side > 0) { m.side -= dt; const a = Math.atan2(tx - x0, tz - z0) + m.dir * 1.35; tx = x0 + Math.sin(a) * 2; tz = z0 + Math.cos(a) * 2; }
   who.walk(tx, tz, v, dt, y, pose); push(who.pos, .24, y + .25, y + 1.6); const went = Math.hypot(who.pos.x - x0, who.pos.z - z0); m.slow = went < v * dt * .3 && v > .2 ? (m.slow || 0) + dt : Math.max(0, (m.slow || 0) - dt); if (m.slow > .45) { m.slow = 0; m.side = .7 + Math.random() * .5; m.dir = m.dir === 1 ? -1 : 1; }
-  if ((m.st = (m.st || 0) - v * dt) < 0) { m.st = .55; snd.steps(U.uWater.value > y + .03 ? 'wade' : 'step', { v: .55, rate: .8, at: [who.pos.x, y + .1, who.pos.z] }); if (Math.random() < .3) snd.steps('creak', { v: .3, at: [who.pos.x, y, who.pos.z] }); }
+  if ((m.st = (m.st || 0) - v * dt) < 0) { m.st = .55; snd.foot(surface(x0, z0, y), Math.max(0, U.uWater.value - y), .5, { v: 1.1, damp: 1, at: [who.pos.x, y + .1, who.pos.z] }); if (U.uWater.value > y) water.ripple(who.pos.x, who.pos.z, .4); }
 }
 /** the old woman comes for you wherever you stand, dry or wet, but she cannot bear the light for long */
 function creep(dt, who, o = {}) {
@@ -150,15 +154,15 @@ function creep(dt, who, o = {}) {
   if (on) { who.pose('stand'); who.reach = 1; who.vel = 0; who.jaw = .3 + m.lit * .5; who.fast = 3; } else { who.jaw = null; who.fast = 1; who.reach = clamp(1.9 - d * .8, 0, 1); const away = V(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)).dot(V(who.pos.x - P.pos.x, 0, who.pos.z - P.pos.z).normalize()) < 0; stalkTo(who, m, P.pos, (o.speed ?? .95) * (away ? 1.35 : 1) * Math.max(.6, .95 - .11 * G.fails), dt, d < 2.4 ? 'run' : 'walk'); }
   G.fear = Math.max(G.fear, clamp(1.15 - d / 5.5, 0, 1) * (on ? .7 : 1)); if (d < .78 && !on && !S.covers() && Math.abs(who.pos.y - 1.2 - P.y) < .9 && reachable(who.pos)) die('นางแม้นกลัวแสง ส่องไฟฉายที่ตัวแกค้างไว้ราวหนึ่งวินาที แกจะร้องแล้วหนีไปพักใหญ่', who);
 }
-let fl = 0, nextFl = 9; function flash(v) { fl = opt.calm ? v * .22 : v; }
+let cut, fl = 0, nextFl = 9; function flash(v) { fl = opt.calm ? v * .22 : v; }
 // ---------- moving about
 function move(dt) {
   let fx = (key.KeyD ? 1 : 0) - (key.KeyA ? 1 : 0) + stick.x, fz = (key.KeyW ? 1 : 0) - (key.KeyS ? 1 : 0) + stick.y; const l = Math.hypot(fx, fz); if (l > 1) { fx /= l; fz /= l; } const run = key.ShiftLeft || key.ShiftRight || Math.hypot(stick.x, stick.y) > .93;
   if (G.busy || G.hold > 0) fx = fz = 0;
   P.depth = Math.max(0, U.uWater.value - P.y); const drag = 1 - .52 * clamp(P.depth / .8, 0, 1), sp = (run ? 3.25 : 1.85) * drag, s = Math.sin(P.yaw), c = Math.cos(P.yaw), k = Math.min(1, dt * 9); P.sx += ((c * fx - s * fz) * sp - P.sx) * k; P.sz += ((-s * fx - c * fz) * sp - P.sz) * k;
   const ox = P.pos.x, oz = P.pos.z; P.pos.x += P.sx * dt; P.pos.z += P.sz * dt; push(P.pos, .25, P.y + .60, P.y + 1.6); const g = ground(P.y); const deep = g !== null && !L.deepOk?.() && U.uWater.value - g > 1.15 && g < P.y - .005; if (deep && once('deep')) think('น้ำลึกเกินไป ลงไปตอนนี้ไม่ได้'); if (g === null || deep) { P.pos.x = ox; P.pos.z = oz; ground(P.y); } const dist = Math.hypot(P.pos.x - ox, P.pos.z - oz); P.speed += (dist / Math.max(dt, .001) - P.speed) * Math.min(1, dt * 10);
-  const f = P.surf ?? P.y; if (P.y > f + .02) { P.vy = Math.max(-5, P.vy - 12 * dt); P.y = Math.max(f, P.y + P.vy * dt); if (P.y === f && P.vy < -1.5) { snd.steps(P.depth > .06 ? 'wade' : 'step', { v: .8 }); } } else { P.vy = 0; P.y += (f - P.y) * Math.min(1, dt * 9); }
-  P.step += dist; P.bob += dist * 4.4; if (P.step > (run ? 1.05 : .78)) { P.step = 0; const wet = P.depth > .05; snd.steps(wet ? 'wade' : 'step', { v: (wet ? .38 : .42) * (run ? 1.4 : 1), rev: .2, lp: P.sunk ? 500 : 0 }); if (wet) water.ripple(P.pos.x, P.pos.z, run ? .8 : .45); else if (!L.stone?.(P.pos) && Math.random() < .16) snd.steps('creak', { v: .16, rate: .8 + Math.random() * .5 }); }
+  const f = P.surf ?? P.y; if (P.y > f + .02) { P.vy = Math.max(-5, P.vy - 12 * dt); P.y = Math.max(f, P.y + P.vy * dt); if (P.y === f && P.vy < -1.5) { snd.foot(surface(P.pos.x, P.pos.z, P.y), P.depth, 1, { v: 1.2 }); } } else { P.vy = 0; P.y += (f - P.y) * Math.min(1, dt * 9); }
+  P.step += dist; P.bob += dist * 4.4; if (P.step > (run ? 1.05 : .78)) { P.step = 0; const wet = P.depth > .02; P.damp = wet ? 1 : Math.max(0, (P.damp || 0) - .07); snd.foot(surface(P.pos.x, P.pos.z, P.y), P.depth, run ? 1 : .4, { v: .8, lp: P.sunk ? 500 : 0, damp: P.damp }); if (P.depth > .05) water.ripple(P.pos.x, P.pos.z, run ? .8 : .45); }
   P.eyeY = (P.eyeY ?? P.y) + (P.y - (P.eyeY ?? P.y)) * Math.min(1, dt * 11); const b = Math.min(1, P.speed / 2); cam.position.set(P.pos.x + Math.cos(P.bob * .5) * .012 * b, P.eyeY + P.eye + Math.sin(P.bob) * .022 * b, P.pos.z);
   if (G.shake > 0) { G.shake -= dt * .35; const k = Math.max(0, G.shake) * (opt.calm ? .2 : 1); cam.position.x += Math.sin(G.t * 47) * .008 * k; cam.position.y += Math.sin(G.t * 39) * .010 * k; }
   if (L.dive) breathe(dt);
@@ -169,6 +173,7 @@ function breathe(dt) { // under water there is one breath
 }
 const tmp = V(0, 0, 0), tq = new THREE.Quaternion();
 function lights(dt) {
+  if (G.film) { fl = Math.max(0, fl - dt * (fl > .4 ? 2.6 : .9)); U.uFlash.value = fl * (opt.calm ? 1 : .55 + .45 * Math.sign(Math.sin(U.uTime.value * 34))); return cut.light(U.uTime.value, U.uFlash.value); }
   const t = U.uTime.value; tq.copy(cam.quaternion); torch.lag ||= tq.clone(); torch.lag.slerp(tq, 1 - Math.exp(-dt * 13)); const f = tmp.set(0, 0, -1).applyQuaternion(torch.lag); torch.position.copy(cam.position).add(V(.20, -.17, .02).applyQuaternion(cam.quaternion)); torch.target.position.copy(torch.position).addScaledVector(f, 5);
   G.dark = Math.max(0, (G.dark || 0) - dt); P.lamp += ((P.on ? G.dark ? opt.calm ? .55 : 0 : 1 : 0) - P.lamp) * Math.min(1, dt * (opt.calm ? 7 : G.dark ? 60 : 24)); const nerv = G.fear > .55 && !opt.calm ? (Math.sin(t * 41) + Math.sin(t * 17.3) > 1.15 ? .35 : 1) : 1, I = P.lamp * nerv; { let r = 6; for (let i = 1; i < 14; i++) { const l = i * .42, x = cam.position.x + f.x * l, y = cam.position.y + f.y * l, z = cam.position.z + f.z * l; if (y < Math.max(P.surf ?? -9, -9) || world.cols.some(c => c.on && x > c.x0 - .05 && x < c.x1 + .05 && z > c.z0 - .05 && z < c.z1 + .05 && y > c.y0 && y < c.y1)) { r = l; break; } } P.near = (P.near ?? 3) + (r - (P.near ?? 3)) * Math.min(1, dt * 5); } for (const g of cast) if (g.root.visible) { const d = Math.hypot(g.pos.x - cam.position.x, g.pos.z - cam.position.z); if (d < 1.6 && g.mode !== 'hunt') P.near = Math.min(P.near, .8); } const near = lerp(.10, 1, clamp((P.near - .45) / 3.4, 0, 1)); torch.intensity = 78 * I * near; U.uTI.value = I; U.uTP.value.copy(torch.position); U.uTD.value.copy(f);
   bounce.position.copy(cam.position).addScaledVector(f, 1.5); bounce.intensity = (.35 + .3 * near) * I; bounce.distance = 6; if (G.face > 0) { G.face -= dt; torch.intensity *= .10; bounce.position.copy(cam.position).add(V(-.10, .16, .02).applyQuaternion(cam.quaternion)); bounce.intensity = .55; bounce.distance = 2.5; } /* a face this close is lit from the camera, or its own hair would shade it */ const fk = .82 + .12 * Math.sin(t * 9.1) * Math.sin(t * 5.3) + .06 * Math.sin(t * 23); L.light(rig, t, fk, dt);
@@ -178,7 +183,7 @@ const ease = x => x * x * (3 - 2 * x);
 // ---------- screens
 const sheets = ['load', 'title', 'cards', 'paper', 'lock', 'bag', 'pause', 'help', 'dead', 'end']; let open = 'load', paperBack = null, dropTouch = () => { };
 const frozen = () => open === 'pause' || open === 'help' || open === 'bag' || open === 'paper' && !!paperBack; // voices, rain and clocks all stop; a paper read on the spot only stops the danger
-function show(id) { open = id; for (const s of sheets) { $(s).classList.toggle('show', s === id); $(s).inert = s !== id; } const inGame = !id; $('hud').hidden = !(G.play && (inGame || id === 'paper' && !paperBack || id === 'lock')); $('touch').hidden = !(coarse && G.play && inGame); if (id) { for (const k in key) key[k] = false; stick.x = stick.y = 0; useHeld = tapped = false; G.hold = 0; dropTouch(); } $('sub').style.visibility = id && frozen() ? 'hidden' : ''; }
+function show(id) { open = id; for (const s of sheets) { $(s).classList.toggle('show', s === id); $(s).inert = s !== id; } const inGame = !id; $('hud').hidden = !(G.play && !G.film && (inGame || id === 'paper' && !paperBack || id === 'lock')); $('touch').hidden = !(coarse && G.play && !G.film && inGame); if (id) { for (const k in key) key[k] = false; stick.x = stick.y = 0; useHeld = tapped = false; G.hold = 0; dropTouch(); } $('sub').style.visibility = id && frozen() ? 'hidden' : ''; }
 function lockMouse() { if (coarse) return; lockAt = performance.now(); try { const r = $('view').requestPointerLock(); r?.catch?.(() => { }); } catch { noLock = true; } } function unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
 let paperT = 0; function paper(html, then) { paperBack = then || null; $('paper').firstElementChild.innerHTML = html; paperT = performance.now(); unlock(); show('paper'); if (!then) snd.play('click', { v: .3, rate: .5 }); }
 $('paper').onclick = () => { if (performance.now() - paperT > 350) back(); };
@@ -195,7 +200,7 @@ document.querySelectorAll('.how').forEach(b => b.onclick = () => { helpFrom = op
 $('again').onclick = () => { begin(save.get()?.phase || 0); }; $('replay').onclick = () => toTitle(); $('redo').onclick = () => begin(23);
 const saveOpt = () => { store.set('opt', opt); snd.setVol(opt.vol); film.f.bright.value = opt.bright; document.querySelectorAll('#sQ button').forEach(b => { b.classList.toggle('on', b.dataset.q === opt.q); b.setAttribute('aria-pressed', b.dataset.q === opt.q); }); };
 for (const [id, k] of [['sVol', 'vol'], ['sBri', 'bright'], ['sSen', 'sens']]) { $(id).value = opt[k]; $(id).oninput = e => { opt[k] = +e.target.value; saveOpt(); }; } $('sMark').checked = opt.mark; $('sMark').onchange = e => { opt.mark = e.target.checked; saveOpt(); }; $('sFla').checked = opt.calm; $('sFla').onchange = e => { opt.calm = e.target.checked; saveOpt(); };
-document.querySelectorAll('#sQ button').forEach(b => b.onclick = () => { opt.q = b.dataset.q; film.scale = 1; film.setTier(opt.q); water.build(opt.q); weather.rain(opt.q); torch.shadow.mapSize.setScalar(TIERS[opt.q].shadow); torch.shadow.map?.dispose(); torch.shadow.map = null; saveOpt(); });
+document.querySelectorAll('#sQ button').forEach(b => b.onclick = () => { opt.q = b.dataset.q; film.scale = 1; film.setTier(opt.q); sharpen(TIERS[opt.q].aniso); water.build(opt.q); weather.rain(opt.q); torch.shadow.mapSize.setScalar(TIERS[opt.q].shadow); torch.shadow.map?.dispose(); torch.shadow.map = null; saveOpt(); });
 let titleT = 0; function toTitle() { hush(); G.timers.length = 0; G.play = false; G.cine = null; G.dead = false; choice(null); const s = save.get(); $('cont').hidden = !s || !(s.phase || Object.keys(s.bag).length); G.bag = {}; dawn(0); weather.rainM.visible = true; setPhase(0, true); ghost.show('title', -2.2, U.uWater.value - .12, 8.6, 2.2); film.f.fade.value = 0; chapterList(); film.f.under.value = film.f.red.value = 0; ghost.hand.visible = false; titleT = 0; save.set(s); show('title'); unlock(); }
 function begin(n, resume) { G.answered = n ? !!save.get()?.answered : false; G.play = true; G.bag = (n || resume) && save.get()?.bag ? { ...save.get().bag } : {}; if (!n) { G.ev = {}; G.fails = 0; } restart(n); show(null); lockMouse(); }
 const CARDS = [
@@ -205,14 +210,16 @@ const CARDS = [
 ]; let card = 0, deck = [], after2 = null, cardT = 0;
 function cards(list, then) { G.play = false; unlock(); deck = list; after2 = then; card = 0; cardT = performance.now(); $('cards').firstElementChild.textContent = list[0]; show('cards'); }
 /** end of a chapter: cards, then the first checkpoint of the next one */
-function next(ch) { const n = ch * 10 - 10; store.set('max', Math.max(store.get('max', 0), n)); save.set({ phase: n, answered: G.answered, bag: {} }); G.ev = {}; G.fails = 0; cards(CARDS[ch - 1], () => begin(n)); }
-function chapterList() { const m = store.get('max', 0); $('chapters').hidden = !m; document.querySelectorAll('#chapters button').forEach(b => { b.hidden = +b.dataset.p > m; b.onclick = () => { const n = +b.dataset.p, a = save.get()?.answered; G.answered = !!a; save.set(n ? { phase: n, answered: !!a, bag: {} } : null); G.ev = {}; G.fails = 0; cards(CARDS[n / 10], () => begin(n)); }; }); }
+function next(ch) { const n = ch * 10 - 10; store.set('max', Math.max(store.get('max', 0), n)); save.set({ phase: n, answered: G.answered, bag: {} }); opening(ch); }
+/** what a chapter opens with: that night in pictures, then the cards. The new place is built behind the first card. a: picked from the title, so the old checkpoint is only given up once play begins */
+function opening(ch, a) { const c = CARDS[ch - 1], n = ch * 10 - 10, rest = ch > 1 ? c.slice(1) : c, first = () => { if (a !== undefined) save.set(n ? { phase: n, answered: a, bag: {} } : null); G.ev = {}; G.fails = 0; begin(n); }, go = () => { cards(rest, first); setTimeout(() => { if (open === 'cards') load(ch); }, 60); }, roll = () => { show(null); cut.play(ch, go); }; ch > 1 ? cards([c[0]], roll) : roll(); }
+function chapterList() { const m = store.get('max', 0); $('chapters').hidden = !m; document.querySelectorAll('#chapters button').forEach(b => { b.hidden = +b.dataset.p > m; b.onclick = () => { opening(+b.dataset.p / 10 + 1, !!save.get()?.answered); }; }); }
 function finish(title, text, redo) { G.cine = null; G.play = false; unlock(); $('endT').textContent = title; $('endText').textContent = text; $('redo').hidden = !redo; show('end'); }
-$('start').onclick = () => { save.set(null); cards(CARDS[0], () => begin(0)); }; $('cont').onclick = () => begin(save.get()?.phase || 0, true);
+$('start').onclick = () => { opening(1, false); }; $('cont').onclick = () => begin(save.get()?.phase || 0, true);
 $('cards').onclick = () => { if (performance.now() - cardT < 350) return; cardT = performance.now(); if (++card < deck.length) $('cards').firstElementChild.textContent = deck[card]; else { const f = after2; after2 = null; f?.(); } };
 document.querySelectorAll('#choice button').forEach(b => b.onclick = () => answer(+b.dataset.a));
 // ---------- input
-addEventListener('keydown', e => { const own = open === 'bag' || open === 'paper' && !!paperBack; if (G.play && (!open || own) && (e.code === 'Tab' || own && e.code.startsWith('Arrow'))) e.preventDefault(); if (e.repeat) return; if (open === 'cards' && (e.code === 'Space' || e.code === 'Enter')) return $('cards').click(); if (open === 'paper' && (['KeyE', 'Escape', 'Space', 'Enter'].includes(e.code) || own && ['Tab', 'KeyI'].includes(e.code))) { e.preventDefault(); return back(); } if (open === 'lock' && e.code === 'Escape') return back(); if (open === 'bag') return bag.keyDown(e.code); if (open === 'help' && e.code === 'Escape') return helpClose(); if (open) return; if (e.code === 'Tab' || e.code === 'KeyI') return bag.open(); key[e.code] = true; if (e.code === 'KeyE') press(); if (e.code === 'KeyF') lamp(); if (G.ask && (e.code === 'Digit1' || e.code === 'Digit2')) answer(e.code === 'Digit1' ? 1 : 0); if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
+addEventListener('keydown', e => { const own = open === 'bag' || open === 'paper' && !!paperBack; if (G.play && (!open || own) && (e.code === 'Tab' || own && e.code.startsWith('Arrow'))) e.preventDefault(); if (e.repeat) return; if (open === 'cards' && (e.code === 'Space' || e.code === 'Enter')) return $('cards').click(); if (G.film && !open) { if (['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); cut.stop(); } return; } if (open === 'paper' && (['KeyE', 'Escape', 'Space', 'Enter'].includes(e.code) || own && ['Tab', 'KeyI'].includes(e.code))) { e.preventDefault(); return back(); } if (open === 'lock' && e.code === 'Escape') return back(); if (open === 'bag') return bag.keyDown(e.code); if (open === 'help' && e.code === 'Escape') return helpClose(); if (open) return; if (e.code === 'Tab' || e.code === 'KeyI') return bag.open(); key[e.code] = true; if (e.code === 'KeyE') press(); if (e.code === 'KeyF') lamp(); if (G.ask && (e.code === 'Digit1' || e.code === 'Digit2')) answer(e.code === 'Digit1' ? 1 : 0); if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
 addEventListener('keyup', e => { key[e.code] = false; if (e.code === 'KeyE') useHeld = false; });
 addEventListener('storage', e => { if (e.key === 'namkhuen.save' && !G.play) ck = undefined; }); // played further in another tab
 addEventListener('blur', () => { for (const k in key) key[k] = false; useHeld = false; stick.x = stick.y = 0; }); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); snd.hold(); } else if (!turned.matches && !(G.play && frozen())) snd.wake(); });
@@ -221,7 +228,7 @@ let lockErr = 0; document.addEventListener('pointerlockerror', () => { if (++loc
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { lockErr = 0; noLock = false; } else if (performance.now() - lockAt > 1500 && G.play && !open && !G.cine) pause(); });
 const look = (dx, dy, k) => { if (!G.play || open || G.cine) return; P.yaw -= dx * k * opt.sens; P.pitch = clamp(P.pitch - dy * k * opt.sens, -1.45, 1.35); };
 addEventListener('mousemove', e => { if (document.pointerLockElement) look(clamp(e.movementX, -200, 200), clamp(e.movementY, -200, 200), .0021); else if (noLock && !coarse && e.buttons & 1) look(-e.movementX, -e.movementY, .0045); });
-$('view').addEventListener('mousedown', e => { if (coarse || open || !G.play) return; if (!document.pointerLockElement) return lockMouse(); if (e.button === 0) press(); }); addEventListener('mouseup', () => { useHeld = false; }); addEventListener('contextmenu', e => e.preventDefault());
+$('view').addEventListener('mousedown', e => { if (coarse || open || !G.play || G.film) return; if (!document.pointerLockElement) return lockMouse(); if (e.button === 0) press(); }); addEventListener('mouseup', () => { useHeld = false; }); addEventListener('contextmenu', e => e.preventDefault());
 function lamp() { P.on = !P.on; snd.play('click', { v: .7 }); }
 { let mv = null, lk = null; const v = $('view'), st = $('stick'), nub = st.firstElementChild, home = () => { st.style.left = st.style.top = ''; nub.style.transform = ''; };
   dropTouch = () => { mv = lk = null; home(); };
@@ -246,7 +253,7 @@ function tick(dt) {
     titleT += dt; water.update(dt); film.f.fade.value = Math.min(['title', 'pause', 'help'].includes(open) ? 1 : 0, film.f.fade.value + dt * .7); P.on = false; cam.position.set(-4.6 + Math.sin(titleT * .13) * .25, .72 + Math.sin(titleT * .5) * .02, 11.6); cam.rotation.set(.075, -.36 + Math.sin(titleT * .09) * .02, 0); if (ghost.mode === 'title') { const a = titleT * .12; ghost.swim(-1.6 + Math.sin(a) * 1.9, 8.6 + Math.cos(a * 1.7) * .8, .4, dt, .10, water); }
   }
   cam.updateMatrixWorld(); if (!still) { Ghost.look.copy(cam.position); for (const g of cast) g.update(dt); }
-  if (still) fl = 0; lights(still ? 0 : dt); if (!still) L.dynamics(dt); $('air').hidden = !G.play || !L.dive || P.air > .995 || !!G.cine; $('air').firstElementChild.style.transform = `scaleX(${P.air})`; cam.updateMatrixWorld(); if (G.play && !still) bag.update(); film.f.fear.value += (G.fear * (G.play ? 1 : 0) - film.f.fear.value) * Math.min(1, dt * 4);
+  if (still) fl = 0; lights(still ? 0 : dt); if (!still) G.film ? 0 : L.dynamics(dt); $('air').hidden = !G.play || !L.dive || P.air > .995 || !!G.cine; $('air').firstElementChild.style.transform = `scaleX(${P.air})`; cam.updateMatrixWorld(); if (G.play && !still && !G.film) bag.update(); film.f.fear.value += (G.fear * (G.play ? 1 : 0) - film.f.fear.value) * Math.min(1, dt * 4);
   const out = L.outside(cam.position), who = ghost.root.visible ? ghost : yai; if (!still) snd.frame(cam, { dt, out, fear: G.play ? G.fear : 0, wet: P.depth > .05 || cam.position.y < 0, rush: water.moving ? 1 : 0, hum: G.dead || !G.play || G.cine ? 0 : { hunt: .75, lure: .85, chase: .5, called: .8 }[who.mode] || 0, ghost: who.pos, sunk: cam.position.y < U.uWater.value && !!L.dive && G.play, dry: !!rig.dawn });
 }
 const turned = matchMedia('(orientation:portrait) and (pointer:coarse)'); turned.addEventListener('change', () => { if (turned.matches && G.play) snd.hold(); else if (!document.hidden && !(G.play && frozen())) snd.wake(); }); // the turn-your-phone sheet covers everything, so the night waits
@@ -257,9 +264,9 @@ function frame() { timer.update(); if (turned.matches && G.play) return; const r
   const bar = p => $('bar').firstElementChild.style.setProperty('--p', p); bar(.1); await Promise.all(['700 44px Sarabun', '400 24px Sarabun', '700 30px Charm'].map(f => document.fonts.load(f, 'น้ำ๒๑๔').catch(() => { }))); bar(.3);
   let total = 0, done = 0; const M = THREE.DefaultLoadingManager; const ready = new Promise(r => { M.onLoad = r; setTimeout(r, 25000); }); M.onProgress = (u, l, t) => { done = l; total = t; bar(.3 + .6 * done / total); };
   water = new Water(scene, opt.q); weather = new Weather(scene, opt.q); torch.map = tex('torch'); ghost = new Ghost(scene); yai = new Ghost(scene, { who: 'maen' }); cast = [ghost, yai, new Ghost(scene), new Ghost(scene, { who: 'maen' })]; await Promise.all(cast.map(g => g.load()));
-  const E = { THREE, scene, cam, U, V, $, clamp, lerp, ease, opt, film, snd, G, P, key, water, ghost, yai, weather, rig, after, once, say, think, hush, talking: () => !!talk, setPhase, keep, goal, choice, die, route, wander, hunt, push, clear, reachable, paper, lockOpen, flash, dawn, next, cards, finish, load, ground, unlock, answer, world: () => world, chapter: id => chapters[id], show, L: () => L, doubles: cast.slice(2), hunters: [ghost, yai], floorY, blink, lit, creep, stalkTo, goalOf, back, coarse }; S = E.S = makeScares(E);
-  chapters = { 1: chapter1(E), 2: chapter2(E), 3: chapter3(E) }; for (const c of Object.values(chapters)) Object.assign(SPAWNS, c.spawn); E.way = way; bag = makeBag(E); load(1); await ready; saveOpt();
+  const E = { THREE, scene, cam, U, V, $, clamp, lerp, ease, opt, film, snd, G, P, key, water, ghost, yai, weather, rig, after, once, say, think, hush, talking: () => !!talk, setPhase, keep, goal, choice, die, route, wander, hunt, push, clear, reachable, paper, lockOpen, flash, dawn, next, cards, finish, load, ground, unlock, answer, world: () => world, chapter: id => chapters[id], show, L: () => L, doubles: cast.slice(2), hunters: [ghost, yai], floorY, surface, blink, lit, creep, stalkTo, goalOf, back, coarse }; S = E.S = makeScares(E);
+  chapters = { 1: chapter1(E), 2: chapter2(E), 3: chapter3(E) }; for (const c of Object.values(chapters)) Object.assign(SPAWNS, c.spawn); E.way = way; bag = makeBag(E); cut = E.cut = makeCut(E, torch, bounce); load(1); await ready; saveOpt();
   toTitle(); show('load'); renderer.compile(scene, cam); for (let i = 0; i < 3; i++) { tick(.016); film.render(scene, cam); await new Promise(r => setTimeout(r, 0)); } bar(1); renderer.setAnimationLoop(frame);
   $('load').classList.add('tap'); $('pct').textContent = 'แตะหรือคลิกเพื่อเริ่ม'; const go = async () => { removeEventListener('keydown', go); $('load').onclick = null; snd.open(); $('pct').textContent = 'ฟังเสียงฝน'; await new Promise(r => setTimeout(r, 40)); try { await snd.start(); snd.preload(); } catch (e) { console.warn('sound is off', e); } if (coarse && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => { }); toTitle(); }; $('load').onclick = go; addEventListener('keydown', go);
-  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { S, cast, G, P, U, water, ghost, yai, rig, film, renderer, scene, cam, bag, begin, setPhase, die, key, cards, next, finish, store, save, E, opt, tick, snd, press: v => { useHeld = v; usedOnce = false; }, noLock: () => noLock, isOpen: () => open, L: () => L }), Object.defineProperty(window, 'world', { get: () => world });
+  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { cut, S, cast, G, P, U, water, ghost, yai, rig, film, renderer, scene, cam, bag, begin, setPhase, die, key, cards, next, finish, store, save, E, opt, tick, snd, press: v => { useHeld = v; usedOnce = false; }, noLock: () => noLock, isOpen: () => open, L: () => L }), Object.defineProperty(window, 'world', { get: () => world });
 })().catch(e => { console.error(e); $('pct').textContent = 'เปิดเกมไม่สำเร็จ ลองโหลดหน้านี้ใหม่'; });

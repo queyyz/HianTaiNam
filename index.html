@@ -22,6 +22,7 @@
   <div id="act" hidden><i></i><b></b><span></span></div>
   <div id="choice" hidden><p>เสียงใต้น้ำเรียกชื่อคุณ</p><button data-a="1"><kbd>1</kbd>ขานรับ</button><button data-a="0"><kbd>2</kbd>เงียบไว้</button><i></i></div>
 </div>
+<div id="cut" hidden><p></p><button>ข้าม<kbd>Space</kbd></button></div>
 <div id="sub" aria-live="polite"></div>
 <div id="touch" hidden><div id="stick"><i></i></div><button id="tUse" aria-label="ใช้หรือหยิบ">ใช้</button><button id="tLamp" aria-label="เปิดปิดไฟ">ไฟ</button><button id="tPause" aria-label="หยุดพัก">II</button></div>
 <section id="load" class="sheet show"><div><div id="bar"><i></i></div><p id="pct">น้ำกำลังขึ้น</p></div></section>
@@ -42,7 +43,7 @@
   <label>ความไวการมอง<input id="sSen" type="range" min=".3" max="2.5" step=".05"></label>
   <label class="chk"><input id="sMark" type="checkbox">แสดงมาร์กบอกจุดที่ต้องไป</label>
   <label class="chk"><input id="sFla" type="checkbox">ลดแสงฟ้าแลบและแสงวาบ</label>
-  <div class="row" id="sQ" role="group" aria-label="คุณภาพภาพ"><button data-q="low">ภาพเบา</button><button data-q="mid">ภาพกลาง</button><button data-q="high">ภาพสูง</button></div>
+  <div class="row" id="sQ" role="group" aria-label="คุณภาพภาพ"><button data-q="low">ภาพเบา</button><button data-q="mid">ภาพกลาง</button><button data-q="high">สวยสุด</button></div>
   <button id="toTitle">กลับหน้าแรก</button></div></section>
 <section id="help" class="sheet"><div><header><h2>วิธีใช้ปุ่ม</h2><div class="tabs" role="group" aria-label="เลือกเครื่องที่เล่น"><button data-h="pc">คอม</button><button data-h="touch">มือถือ / ไอแพด</button></div><button id="helpX">กลับ</button></header>
 <dl id="helpPc"><div><dt><span class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></dt><dd><b>เดิน</b><span>W ไปหน้า S ถอยหลัง A ซ้าย D ขวา</span></dd></div>

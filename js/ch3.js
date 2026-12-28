@@ -1,7 +1,7 @@
 // Chapter 3. The sluice: first the generator on the west bank, where the mother stands among the shelves; then three valves in a drowned tunnel, where light draws her; the mother, who only moves in the dark; and the last name on the roll.
 import { Station, VALVE, W3, FL, PL, LAND } from './station.js';
 import { roofs } from './gfx.js';
-import { ORDER, PAGE1, PAGE2, PAGE3 } from './script.js';
+import { ORDER, DUTY, PAGE1, PAGE2, PAGE3 } from './script.js';
 import { sheet } from './map.js';
 const TH = '๐๑๒๓', SEQ = [3, 1, 2], NUAN = [22.5, -2.05, -5.1];
 export function chapter3(E) {
@@ -13,7 +13,7 @@ export function chapter3(E) {
   function turn(n) {
     if (SEQ[turned()] === n) {
       G.bag.v = turned() + 1; E.keep(); valveLamps(); snd.play('clank', { v: 1, rate: .6 }); snd.play('burst', { v: .45, rate: .6 }); G.shake = .4; const k = turned();
-      if (k === 1) { think('วาล์ว ๓ เปิดแล้ว ต่อไปวาล์ว ๑'); after(3, () => say('n4', () => [ghost.pos.x, ghost.pos.y, ghost.pos.z])); } else if (k === 2) think('วาล์ว ๑ เปิดแล้ว เหลือวาล์ว ๒'); else { think('วาล์วเปิดครบแล้ว มีสมุดวางอยู่ข้างวาล์ว', 4); D.book.visible = true; }
+      if (k === 1) { think('วาล์ว ๓ เปิดแล้ว ต่อไปวาล์ว ๑'); after(3, () => say('n4', () => [ghost.pos.x, ghost.pos.y, ghost.pos.z])); } else if (k === 2) think('วาล์ว ๑ เปิดแล้ว เหลือวาล์ว ๒'); else { think('วาล์วเปิดครบแล้ว... น้ำพัดอะไรมาค้างที่ตะแกรงห้องข้าง ๆ', 4.5); D.book.visible = true; }
     } else { G.bag.v = 0; E.keep(); valveLamps(); snd.play('burst', { v: 1.1 }); snd.play('sting', { v: .6 }); G.shake = 1; G.fear = .9; G.alert = 1; G.noise.copy(P.pos); think('เปิดผิดลำดับ น้ำตีกลับ ต้องเริ่มใหม่ทั้งหมด', 3.5); }
   }
   /** in the tunnel she is drawn to the light, not to waves */
@@ -26,7 +26,7 @@ export function chapter3(E) {
   function stalk(dt) {
     const dx = yai.pos.x - cam.position.x, dz = yai.pos.z - cam.position.z, d = Math.hypot(dx, dz), f = V(0, 0, -1).applyQuaternion(cam.quaternion), dy = 1.2 - cam.position.y, c = (dx * f.x + dy * f.y + dz * f.z) / Math.hypot(d, dy); const seen = P.on && d < 11 && c > .90 && clear(cam.position, V(yai.pos.x, 1.3, yai.pos.z));
     G.frozen = seen; let tx = P.pos.x, tz = P.pos.z; if (P.pos.x > 4 && yai.pos.x < 4.3) { tx = Math.abs(yai.pos.z + 5.1) > .3 && yai.pos.x < 3.6 ? 3.4 : 5; tz = -5.1; } if (P.y < -.5) { tx = yai.pos.x; tz = yai.pos.z; }
-    if (!seen) { yai.reach = clamp(1.8 - d / 1.5, 0, 1); yai.walk(tx, tz, 1.15 * Math.max(.55, .95 - .12 * G.fails), dt, 0); push(yai.pos, .26, .2, 1.6); if ((G.yst = (G.yst || 0) - dt) < 0) { G.yst = .62; snd.steps('wade', { v: .5, rate: .8, at: [yai.pos.x, .1, yai.pos.z] }); } } else { yai.root.rotation.z = Math.sin(U.uTime.value * 31) * .006; if (once('p22light')) think('เธอไม่ขยับตอนโดนไฟส่อง', 3); }
+    if (!seen) { yai.reach = clamp(1.8 - d / 1.5, 0, 1); yai.walk(tx, tz, 1.15 * Math.max(.55, .95 - .12 * G.fails), dt, 0); push(yai.pos, .26, .2, 1.6); if ((G.yst = (G.yst || 0) - dt) < 0) { G.yst = .62; snd.foot('conc', 0, .4, { v: 1.2, damp: 1, at: [yai.pos.x, .1, yai.pos.z] }); } } else { yai.root.rotation.z = Math.sin(U.uTime.value * 31) * .006; if (once('p22light')) think('เธอไม่ขยับตอนโดนไฟส่อง', 3); }
     G.fear = Math.max(G.fear, clamp(1.2 - d / 6, 0, 1) * (seen ? .6 : 1)); if (d < .85 && P.y > -.5 && !S().covers() && reachable(yai.pos)) die('ส่องไฟฉายที่นางแม้นไว้ แกจะหยุดนิ่ง แล้วถอยไปที่ประตูเหล็กด้านขวา', yai);
   }
   // the rooms above the water, for the marks; the tunnel has its own graph in nav
@@ -61,8 +61,8 @@ export function chapter3(E) {
   }
   const stage = () => { S().reset(); G.phase = 24; G.busy = true; G.timers.length = 0; $('hud').hidden = true; $('touch').hidden = true; hush(); G.turnTo = null; };
   function home() {
-    stage(); const both = !!G.bag.heard; let t = 0; const p0 = cam.position.clone(), p1 = V(20.2, LAND + 1.55, -5.1), y0 = P.yaw, y1 = -Math.PI / 2 + Math.round((y0 + Math.PI / 2) / 6.2832) * 6.2832; const done = [both ? 'ตอนจบ กลับบ้าน' : 'ตอนจบ มาครบแล้ว', both ? 'นวลพาเด็กสิบเอ็ดคนกลับบ้าน และรอแม่อยู่ที่ปลายท่า\nเช้าวันที่สิบ น้ำลดหมดทั้งอำเภอ ชื่อสุดท้ายในสมุดมีเครื่องหมายแล้ว\nที่บ้านหลังสุดท้ายในคุ้งน้ำ ไม่มีใครจุดตะเกียงอีกเลย' : 'เช้าวันที่สิบ น้ำลดหมดทั้งอำเภอ ชื่อสุดท้ายในสมุดมีเครื่องหมายแล้ว\nแต่คนเฝ้าประตูน้ำยังเล่าว่า ได้ยินเสียงเคาะจากหลังประตูเหล็ก\nเหมือนมีใครรอให้คนมาอ่านอะไรให้ฟัง'];
-    say('k5'); say('n5', NUAN); if (both) say('n6', NUAN); D.kids.visible = true; after(both ? 13.5 : 10.5, () => { G.go = 1; water.to(-4.6, 26); }); after(both ? 25 : 22, () => { say('r12'); say('k6'); }); let T = both ? 36 : 33, dw = both ? 14 : 11, gy = NUAN[1];
+    stage(); const both = !!G.bag.heard; let t = 0; const p0 = cam.position.clone(), p1 = V(20.2, LAND + 1.55, -5.1), y0 = P.yaw, y1 = -Math.PI / 2 + Math.round((y0 + Math.PI / 2) / 6.2832) * 6.2832; const done = [both ? 'ตอนจบ กลับบ้าน' : 'ตอนจบ มาครบแล้ว', both ? 'คราวนี้แม่ขานรับแล้ว นวลพาแม่กับเด็กสิบเอ็ดคนกลับบ้านด้วยกัน\nเช้าวันที่สิบ น้ำลดหมดทั้งอำเภอ ชื่อสุดท้ายในสมุดมีเครื่องหมายแล้ว\nที่บ้านหลังสุดท้ายในคุ้งน้ำ ไม่มีใครจุดตะเกียงอีกเลย' : 'เช้าวันที่สิบ น้ำลดหมดทั้งอำเภอ ชื่อสุดท้ายในสมุดมีเครื่องหมายแล้ว\nแต่คนเฝ้าประตูน้ำยังเล่าว่า ได้ยินเสียงเคาะจากหลังประตูเหล็ก\nเหมือนมีใครรอให้คนมาอ่านอะไรให้ฟัง'];
+    say('k9'); say('k5'); say('n5', NUAN); if (both) { say('n7', NUAN); say('y19', () => [yai.pos.x, 0, yai.pos.z]); say('n6', NUAN); } D.kids.visible = true; after(both ? 27 : 15.5, () => { G.go = 1; water.to(-4.6, 26); }); after(both ? 38 : 27, () => { say('r12'); say('k6'); }); let T = both ? 49 : 38, dw = both ? 27.5 : 16, gy = NUAN[1];
     if (both) yai.show('stand', 21.6, LAND + 1.2, -3.2, Math.PI / 2, 'stand'); let wx = 0; G.go = 0;
     G.cine = dt => { t += dt; const e = ease(clamp(t / 2.5, 0, 1)); cam.position.lerpVectors(p0, p1, e); P.yaw = lerp(y0, y1, e) + (t > dw + 6 ? Math.sin((t - dw - 6) * .2) * .05 : 0); P.pitch = lerp(P.pitch, -.03 + clamp((t - dw - 7) / 9, 0, 1) * .09, Math.min(1, dt * 2)); G.fear = Math.max(0, .15 - t * .01);
       if (t > dw) { const k = clamp((t - dw) / 11, 0, 1); dawn(ease(k)); E.weather.rainM.visible = k < .35; P.on = k < .3; if (W.foam.visible) W.foam.material.uniforms.k.value = 1 - k; }
@@ -91,7 +91,11 @@ export function chapter3(E) {
     { p: V(-18.95, .90, .6), r: 1.8, when: () => G.phase < 22 && G.lk && !G.bag.f2, label: () => 'หยิบฟิวส์', use: () => { G.bag.f2 = 1; E.keep(); mains(); snd.play('key', { v: .5, rate: 1.4 }); think(G.bag.f1 ? 'ฟิวส์ครบสองตัว ใส่ที่ตู้ไฟข้างประตู' : 'ฟิวส์ตัวแรก ต้องมีสองตัว', 3.5); E.goal(); } },
     { p: V(-15.3, 1.35, -4.2), r: 1.8, when: () => G.phase < 22 && !G.bag.pow, label: () => G.bag.fit ? 'โยกคันสตาร์ต' : G.bag.f1 && G.bag.f2 ? 'ใส่ฟิวส์' : 'ดูตู้ไฟ', hold: () => G.bag.fit ? 2.4 : 0, use: () => { if (G.bag.fit) return power(); if (!(G.bag.f1 && G.bag.f2)) return think('ช่องฟิวส์ว่างสองช่อง น่าจะมีอะไหล่ในโกดังนี้', 4); G.bag.fit = 1; E.keep(); mains(); snd.play('clank', { v: .6, rate: 1.4 }); E.goal(); }, tick: d => { D.lever.rotation.z = -.5 * Math.abs(Math.sin(G.t * 7)); if ((G.cl = (G.cl || 0) - d) < 0) { G.cl = .45; snd.play('burst', { v: .35, rate: .4, at: [-17, 1, -5.6] }); G.shake = .15; } } },
     { p: V(-15.2, 1.55, -3.35), r: 1.7, when: () => G.phase < 22, label: () => 'อ่านป้ายเครื่องปั่นไฟ', use: () => think('ใส่ฟิวส์สองตัว โยกคันสตาร์ต ไฟเขียวติดแล้ววาล์วในอุโมงค์จึงหมุนได้', 4.5) },
-    { p: V(6.35, -1.98, 1.75), r: 1.8, when: () => G.phase === 21 && turned() === 3, label: () => 'หยิบสมุดเรียกชื่อ', use: () => { snd.play('click', { v: .5, rate: .5 }); D.book.visible = false; setPhase(22); say('k4'); after(6, () => think('ประตูเหล็กข้างบนน่าจะปลดล็อกแล้ว')); } },
+    { p: V(-.3, -2.1, 1.0), r: 2.0, when: () => G.phase === 21 && turned() < 3, label: () => 'ดูซากที่ติดตะแกรง', use: () => { think('โต๊ะเรียน กระเป๋านักเรียน รองเท้า... น้ำพัดมาค้างที่นี่สิบสองปีแล้ว', 4.5); G.fear = Math.max(G.fear, .4); } },
+    { p: V(2.86, 1.1, -1.42), r: 1.7, when: () => G.phase < 24, label: () => 'อ่านสมุดเวร', use: () => paper(DUTY) },
+    { p: V(3.3, 1.15, -1.40), r: 1.5, when: () => G.phase < 24, label: () => 'ยกหูโทรศัพท์', use: () => { snd.play('click', { v: .7 }); think('ไม่มีเสียงสัญญาณ... มีแต่เสียงน้ำ', 3); snd.play('gurg', { v: .5, at: [3.3, 1.1, -1.4] }); } },
+    { p: V(20.62, LAND + .1, -4.0), r: 1.9, when: () => G.phase === 23, label: () => 'ดูรองเท้า', use: () => think('รองเท้านักเรียนคู่เดียว แห้งสนิท ข้างในเขียนชื่อไว้... เข้ม', 4.5) },
+    { p: V(.02, -2.05, 1.98), r: 2.0, when: () => G.phase === 21 && turned() === 3, label: () => 'ดึงสมุดเรียกชื่อออกจากซาก', hold: () => 1.4, use: () => { snd.play('click', { v: .5, rate: .5 }); D.book.visible = false; setPhase(22); say('k4'); after(6, () => think('ประตูเหล็กข้างบนน่าจะปลดล็อกแล้ว')); } },
     { p: V(4.15, 1.1, -5.1), r: 1.75, when: () => G.phase === 22 && !G.bag.shut && P.pos.x > 4.2, label: () => 'ปิดประตูเหล็ก', hold: () => 1.1, use: shut },
     { p: V(4.1, 1.1, -5.1), r: 1.75, when: () => G.bag.shut && G.phase >= 22 && G.phase < 24 && P.pos.x > 4 && !G.bag.heard, label: () => pages() === 3 ? 'อ่านสามหน้านี้ให้นางแม้นฟัง' : 'ฟังเสียงหลังประตู', hold: () => pages() === 3 ? 2 : 0, use: () => { if (pages() < 3) { if (!E.talking()) { say('y13', [3.7, 1.3, -5.1]); after(5, () => think(`แกเขียนอะไรไว้ในสมุด มีหน้าที่ถูกฉีกหายไป ได้มา ${'๐๑๒๓'[pages()]} จาก ๓ หน้า`, 4)); } return; } hush(); G.bag.heard = 1; E.keep(); after(.8, () => say('y15', [3.7, 1.1, -5.1])); after(6.5, () => think('เสียงเคาะเงียบไปแล้ว', 3)); } },
     { p: V(10, 1.05, -4.5), r: 1.8, when: () => G.phase === 22 && G.bag.shut, label: () => 'หมุนกว้านเปิดบานกลาง', hold: () => 6, from: () => G.cut || 0, use: opened, tick: d => { G.cut = G.hold; D.wheel.rotation.z -= d * 2.6; if ((G.cl = (G.cl || 0) - d) < 0) { G.cl = .45; snd.play('clank', { v: .6, rate: .6 + Math.random() * .1 }); } } },
@@ -112,6 +116,7 @@ export function chapter3(E) {
       { id: 'v3', when: () => G.phase === 21 && turned() === 1 && P.pos.z < -14.8, run: () => S().hands(3) },
       { id: 'v1', when: () => G.phase === 21 && turned() === 2 && P.pos.x > 13.6, run: () => S().behind(ma) },
       { id: 'v2', when: () => G.phase === 21 && turned() === 3 && P.pos.z > 1.2 && P.pos.x > 4.8, run: () => S().hang(ma) },
+      { id: 'rack', when: () => G.phase === 22 && P.y < -1.6 && P.pos.x > 1 && P.pos.x < 4.6 && P.pos.z > -.7, run: () => S().hands(3) },
       { id: 'bridge', when: () => G.phase === 22 && !!G.bag.shut && P.pos.x > 6.5 && P.pos.x < 9.2, run: () => S().hands(3) },
       { id: 'gate', when: () => G.phase === 23 && P.pos.x > 11 && P.pos.x < 14, run: () => S().cross(ma, { x: 17, y: -1.2, z: -5.1 }) },
     ],
@@ -121,14 +126,14 @@ export function chapter3(E) {
     spawn: { 20: [-6, 7.6, 0], 21: [-.4, -5.2, .3], 22: [5.8, 2.1, 0, PL], 23: [11.4, -5.1, -1.57] },
     marks() {
       const n = G.phase, b = G.bag; if (n === 20) return [G.eng ? above(-.6, 1.6, -6.8, 'ลำดับวาล์ว') : { p: [-1, 1.15, -.9] }];
-      if (n === 21) { if (!b.pow) return b.fit || b.f1 && b.f2 ? [above(-15.3, 1.5, -4.2, 'ตู้ไฟ')] : [!b.f1 && above(-13.4, 1.05, -6.3, 'ฟิวส์'), !b.f2 && above(-18.9, 1.1, .6, 'ฟิวส์')]; const k = SEQ[turned()]; return [k ? below(...VALVE[k], 'วาล์ว ' + TH[k]) : below(6.35, -1.85, 1.75, 'สมุด')]; }
+      if (n === 21) { if (!b.pow) return b.fit || b.f1 && b.f2 ? [above(-15.3, 1.5, -4.2, 'ตู้ไฟ')] : [!b.f1 && above(-13.4, 1.05, -6.3, 'ฟิวส์'), !b.f2 && above(-18.9, 1.1, .6, 'ฟิวส์')]; const k = SEQ[turned()]; return [k ? below(...VALVE[k], 'วาล์ว ' + TH[k]) : below(.02, -1.9, 1.98, 'สมุด')]; }
       const tell = b.shut && pages() === 3 && !b.heard && { ...above(4.12, 1.2, -5.1, 'อ่านให้นางแม้นฟัง'), side: true };
       if (n === 22) return [!b.shut ? above(P.pos.x > 4.2 ? 4.15 : 5, 1.2, -5.1, 'ประตูเหล็ก') : above(10, 1.15, -4.5, 'กว้าน'), tell]; return n === 23 ? [{ p: [21.6, LAND + 1.4, -5.1] }, tell] : [];
     },
     steps() {
       const n = G.phase, b = G.bag, f = (b.f1 ? 1 : 0) + (b.f2 ? 1 : 0); if (n === 20) return { s: [['ไขกุญแจห้องเครื่อง', !!G.eng], ['อ่านลำดับเปิดวาล์วที่ผนัง', false]] };
       if (n === 21 && !b.pow) return { t: 'เดินเครื่องปั่นไฟก่อน', s: [[`หาฟิวส์ในคลังพัสดุ ${TH[f]}/๒`, f === 2], ['ใส่ฟิวส์ที่ตู้ไฟ', !!b.fit], ['โยกคันสตาร์ต', false]] };
-      if (n === 21) return { s: [...SEQ.map((v, i) => ['หมุนวาล์ว ' + TH[v], i < turned()]), ['เก็บสมุดเรียกชื่อ', false]] }; if (n === 22) return { s: [['ออกประตูเหล็กแล้วปิดตามหลัง', !!b.shut], ['หมุนกว้านเปิดบานกลาง', false]] };
+      if (n === 21) return { s: [...SEQ.map((v, i) => ['หมุนวาล์ว ' + TH[v], i < turned()]), ['หาสมุดที่ห้องตะแกรง ข้างวาล์ว ๒', false]] }; if (n === 22) return { s: [['ออกประตูเหล็กแล้วปิดตามหลัง', !!b.shut], ['หมุนกว้านเปิดบานกลาง', false]] };
     },
     items() { const n = G.phase, b = G.bag, f = (b.f1 ? 1 : 0) + (b.f2 ? 1 : 0); return ['torch', n === 20 && !G.eng && 'gkey', n === 21 && 'order', n < 22 && !b.fit && f && ['fuse', f], pages() && ['page', pages()], n >= 22 && 'roll'].filter(Boolean); },
     goals: {
@@ -137,7 +142,7 @@ export function chapter3(E) {
       22: ['ออกไปหมุนกว้านบานกลาง', 'กลับขึ้นห้องเครื่อง ออกประตูเหล็กด้านขวา แล้วปิดประตูตามหลัง'],
       23: ['ไปหาเสียงขานชื่อที่ท่าน้ำ', 'เดินไปจนสุดสะพานแล้วลงบันได ถ้ามีหน้าที่ฉีกครบสามหน้า ลองกลับไปที่ประตูเหล็กก่อน'],
     },
-    nav: { room: p => p.x < -15 ? 'gen' : p.x < -9.5 ? 'store' : p.x < -7.9 ? p.z > -2 ? 'brS' : 'brN' : p.x < 1.2 ? 'p0' : p.z < -9 ? p.x < 5.8 ? 'alc' : 'n3' : p.z > -5.8 ? 's2' : p.x > 10.5 ? 'e1' : 'main', doors: [{ a: 'store', b: 'gen', x: -15, z: -2.4, nx: -1, nz: 0 }, { a: 'store', b: 'brN', x: -9.5, z: -5.1, nx: 1, nz: 0 }, { a: 'store', b: 'brS', x: -9.5, z: 1.3, nx: 1, nz: 0 }, { a: 'alc', b: 'n3', x: 5.8, z: -10.9, nx: 1, nz: 0 }, { a: 'main', b: 'p0', x: 1.2, z: -7.4, nx: -1, nz: 0 }, { a: 'main', b: 'alc', x: 3.4, z: -9, nx: 0, nz: -1 }, { a: 'main', b: 'n3', x: 8.2, z: -9, nx: 0, nz: -1 }, { a: 'main', b: 's2', x: 5.8, z: -5.8, nx: 0, nz: 1 }, { a: 'main', b: 'e1', x: 10.5, z: -7.4, nx: 1, nz: 0 }], wander: { main: [[2.2, -6.4], [2.2, -8.4], [5, -8.4], [5, -6.4], [9.4, -6.4], [9.6, -8.4]] } },
+    nav: { room: p => p.x < -15 ? 'gen' : p.x < -9.5 ? 'store' : p.x < -7.9 ? p.z > -2 ? 'brS' : 'brN' : p.x > -2.2 && p.x < 4.88 && p.z > -.8 ? 'rack' : p.x < 1.2 ? 'p0' : p.z < -9 ? p.x < 5.8 ? 'alc' : 'n3' : p.z > -5.8 ? 's2' : p.x > 10.5 ? 'e1' : 'main', doors: [{ a: 'store', b: 'gen', x: -15, z: -2.4, nx: -1, nz: 0 }, { a: 'store', b: 'brN', x: -9.5, z: -5.1, nx: 1, nz: 0 }, { a: 'store', b: 'brS', x: -9.5, z: 1.3, nx: 1, nz: 0 }, { a: 'alc', b: 'n3', x: 5.8, z: -10.9, nx: 1, nz: 0 }, { a: 'main', b: 'p0', x: 1.2, z: -7.4, nx: -1, nz: 0 }, { a: 'main', b: 'alc', x: 3.4, z: -9, nx: 0, nz: -1 }, { a: 'main', b: 'n3', x: 8.2, z: -9, nx: 0, nz: -1 }, { a: 'main', b: 's2', x: 5.8, z: -5.8, nx: 0, nz: 1 }, { a: 'main', b: 'e1', x: 10.5, z: -7.4, nx: 1, nz: 0 }, { a: 's2', b: 'rack', x: 4.88, z: 2.15, nx: -1, nz: 0 }], wander: { main: [[2.2, -6.4], [2.2, -8.4], [5, -8.4], [5, -6.4], [9.4, -6.4], [9.6, -8.4]] } },
     canCatch: () => true, tip: () => '', deepOk: () => true, stone: () => true, outside: p => !(p.y < -.4 && p.y < 0 && (p.x < 5 ? p.z < 3 : true) && p.z < 3.2 && p.x < 15.8 && p.y < -.9) && !(p.x > -4 && p.x < 4 && p.z > -7 && p.z < -1) && !(p.x > -19.5 && p.x < -9.5 && p.z > -7 && p.z < 2.5),
     unload() { W = D = null; },
     build() { W = new Station(E.scene); D = W.dyn; showPages(); mains(); return W; },

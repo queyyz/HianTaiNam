@@ -1,12 +1,12 @@
 // What to do next and what you carry: the goal with its steps, marks that point the way, the belt of slots and the bag.
 // A chapter gives marks() -> [{ p: [x,y,z], t: label, side }], steps() -> { t: title, s: [[text, done]] } and items() -> [id or [id, count]].
 // mapAt { id, phase, p } is the plan at the entrance: it has a faint mark of its own in that first phase, until it is read.
-import { LOG, RULES, DIARY, ORDER, PAGE1, PAGE2, PAGE3, BOARD } from './script.js';
+import { LOG, LEVELS, RULES, DIARY, ORDER, PAGE1, PAGE2, PAGE3, BOARD } from './script.js';
 const SHEET = ['torch', 'log', 'crank', 'pin', 'key', 'knife', 'board', 'rules', 'mallet', 'diary', 'gkey', 'order', 'fuse', 'page', 'roll']; // order of the pictures in assets/item/items.webp, five a row
 const TH = n => String(n).replace(/\d/g, d => '๐๑๒๓๔๕๖๗๘๙'[d]), SLOTS = 6;
 const ITEMS = {
   torch: ['ไฟฉาย', 'ไฟฉายกันน้ำของหน่วยกู้ภัย บางอย่างในความมืดกลัวแสง แต่บางอย่างว่ายเข้าหา'],
-  log: ['สมุดบันทึกคนเฝ้าประตูน้ำ', 'จดเรื่องคืนน้ำหลาก และบอกว่าเก็บมือหมุนกับสลักกว้านไว้ที่ไหน', () => LOG],
+  log: ['สมุดบันทึกคนเฝ้าประตูน้ำ', 'จดเรื่องคืนน้ำหลาก และบอกว่าเก็บมือหมุนกับสลักกว้านไว้ที่ไหน', G => LOG + (G.bag.lv ? '<hr>' + LEVELS : '')],
   crank: ['มือหมุนกว้าน', 'ใช้หมุนกว้านลดน้ำที่ชานหลังบ้าน ต้องมีสลักด้วย'],
   pin: ['สลักกว้าน', 'ใช้ยึดมือหมุนเข้ากับกว้านที่ชานหลังบ้าน'],
   key: ['กุญแจห้องยาย', 'มีเส้นผมยาวพันอยู่ ใช้ไขห้องด้านขวาในเรือนใหญ่'],

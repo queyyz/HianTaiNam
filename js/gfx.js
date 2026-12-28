@@ -3,9 +3,9 @@ import * as THREE from 'three';
 
 export const coarse = matchMedia('(pointer: coarse)').matches;
 export const TIERS = {
-  low:  { px: 0.8,  shadow: 512,  mirror: 0,   samples: 0, bloom: true, rain: 500 },
-  mid:  { px: 1.0,  shadow: 1024, mirror: 384, samples: 2, bloom: true, rain: 900 },
-  high: { px: 1.5,  shadow: 2048, mirror: 768, samples: 4, bloom: true, rain: 1600 },
+  low:  { px: 0.75, shadow: 512,  mirror: 0,    samples: 0, aniso: 1,  rain: 380 },
+  mid:  { px: 1.0,  shadow: 1024, mirror: 448,  samples: 2, aniso: 4,  rain: 950 },
+  high: { px: 2.0,  shadow: 4096, mirror: 1024, samples: 4, aniso: 16, rain: 2400, over: 1.5, ao: 1 },
 };
 /** uniforms every material shares by reference */
 export const U = {
@@ -15,12 +15,15 @@ export const U = {
   uRip: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) },
 };
 export const roofs = list => U.uRoof.value.forEach((v, i) => list[i] ? v.set(...list[i]) : v.set(0, 0, 0, 0));
+let sharp = 4;
+/** how crisp floors and walls stay at a slant */
+export function sharpen(n) { if (n === sharp) return; sharp = n; for (const t of Object.values(texCache)) { t.anisotropy = n; if (t.image) t.needsUpdate = true; } }
 const loader = new THREE.TextureLoader();
 const texCache = {};
 export function tex(name, srgb) {
   if (texCache[name]) return texCache[name];
   const t = loader.load(`assets/tex/${name}.webp`);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = sharp;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return texCache[name] = t;
 }
@@ -75,24 +78,30 @@ export class Film {
     this.down = sm(`varying vec2 u; uniform sampler2D t; uniform vec2 d; void main(){ vec3 c=vec3(0.); for(int i=-3;i<=3;i++) for(int j=0;j<2;j++){ vec3 s=texture2D(t,u+d*(vec2(float(i)*1.6,float(j)*2.-1.))).rgb; c+=min(s,vec3(6.)); }
       c/=14.; float l=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(.32,1.3,l),1.); }`, { t: { value: null }, d: { value: new THREE.Vector2() } });
     this.blur = sm(`varying vec2 u; uniform sampler2D t; uniform vec2 d; void main(){ vec3 c=texture2D(t,u).rgb*.2; float w=.2; for(int i=1;i<7;i++){ float k=exp(-float(i*i)/14.)*.2; c+=(texture2D(t,u+d*float(i)*1.5).rgb+texture2D(t,u-d*float(i)*1.5).rgb)*k; w+=2.*k; } gl_FragColor=vec4(c/w,1.); }`, { t: { value: null }, d: { value: new THREE.Vector2() } });
-    this.f = { t: { value: null }, b: { value: null }, time: { value: 0 }, fade: { value: 1 }, bright: { value: 1 }, under: { value: 0 }, fear: { value: 0 }, asp: { value: 1 }, red: { value: 0 } };
-    this.comp = sm(/* glsl */`varying vec2 u; uniform sampler2D t,b; uniform float time,fade,bright,under,fear,asp,red;
+    this.f = { t: { value: null }, b: { value: null }, time: { value: 0 }, fade: { value: 1 }, bright: { value: 1 }, under: { value: 0 }, fear: { value: 0 }, asp: { value: 1 }, red: { value: 0 }, ao: { value: 0 }, dt: { value: null }, tn: { value: new THREE.Vector2(1, 1) }, nf: { value: new THREE.Vector2(.06, 70) }, cw: { value: new THREE.Matrix4() }, uWater: U.uWater };
+    this.comp = sm(/* glsl */`varying vec2 u; uniform sampler2D t,b; uniform float time,fade,bright,under,fear,asp,red,ao,uWater; uniform sampler2D dt; uniform vec2 tn,nf; uniform mat4 cw;
+      vec3 vp(vec2 q){ float z=textureLod(dt,q,0.).x, w=nf.x*nf.y/(nf.y-(nf.y-nf.x)*z); return vec3((q*2.-1.)*tn*w,-w); }
+      float shade(vec2 q,float rnd){ vec3 P=vp(q), N=normalize(cross(dFdx(P),dFdy(P))+1e-9); if(-P.z>16.||(cw*vec4(P,1.)).y<uWater+.004) return 1.; float R=.42, s=min(R/(-P.z*tn.y)*.5,.14), o=0.; // corners, and the line where a thing meets the floor
+        for(int i=0;i<14;i++){ float f=(float(i)+.5)/14., a=rnd*6.283+float(i)*2.4; vec3 v=vp(q+vec2(cos(a)/asp,sin(a))*s*sqrt(f))-P; float d=length(v); o+=max(0.,dot(N,v)/(d+.001)-.14)*(1.-smoothstep(R*.5,R*1.6,d)); }
+        return 1.-min(.82,o/14.*2.1)*(1.-smoothstep(9.,16.,-P.z)); }
       float h(vec2 p){ p=fract(p*vec2(443.897,441.423)); p+=dot(p,p.yx+19.19); return fract((p.x+p.y)*p.x); }
       vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
       void main(){ vec2 c=u-.5; float r2=dot(c*vec2(asp,1.),c*vec2(asp,1.))/(asp*asp*.25+.25);
         vec2 p=u+c*r2*(-.022); p+=under*vec2(sin(u.y*17.+time*2.3),cos(u.x*13.+time*1.9))*.008; p+=fear*r2*vec2(sin(time*31.+u.y*40.),0.)*.0022;
         vec2 ca=c*(r2*.0042+fear*.0035);
-        vec3 k=vec3(texture2D(t,p+ca).r,texture2D(t,p).g,texture2D(t,p-ca).b); k+=texture2D(b,p).rgb*(.55+under*.6);
+        vec3 k=vec3(texture2D(t,p+ca).r,texture2D(t,p).g,texture2D(t,p-ca).b); if(ao>.5) k*=mix(1.,shade(p,h(gl_FragCoord.xy*.013)),1.-under); k+=texture2D(b,p).rgb*(.55+under*.6);
         k=mix(k,k*vec3(.45,.85,.62)+vec3(.004,.010,.006),under);
         k*=bright*1.28; k=aces(k);
         float l=dot(k,vec3(.3,.59,.11)); k=mix(vec3(l),k,.86); k=mix(k*vec3(.90,1.03,1.0),k*vec3(1.05,1.0,.87),smoothstep(.02,.45,l));   // cold green shadows, tired yellow lights
         k=pow(k,vec3(1./2.2)); k*=1.-smoothstep(.18,1.05,r2)*(.72+.25*fear); 
         float g=h(u*vec2(917.,613.)+fract(time*7.13))-.5; k+=g*(.060-.030*l); k=mix(k,vec3(l*.6,0.,0.),red); gl_FragColor=vec4(k*fade,1.); }`, this.f);
-    this.resize();
+    this.deep(); this.resize();
   }
-  setTier(t) { this.tier = t; this.rt.samples = TIERS[t].samples; this.rt.dispose(); this.resize(); }
+  /** the best level also keeps the depth, for the soft dark in the corners */
+  deep() { const on = !!TIERS[this.tier].ao; this.rt.depthTexture?.dispose(); this.rt.depthTexture = on ? new THREE.DepthTexture(4, 4) : null; this.f.ao.value = on ? 1 : 0; this.f.dt.value = this.rt.depthTexture; }
+  setTier(t) { this.tier = t; this.rt.samples = TIERS[t].samples; this.rt.dispose(); this.deep(); this.resize(); }
   resize() {
-    const w = innerWidth, h = innerHeight, p = Math.min(devicePixelRatio, TIERS[this.tier].px) * this.scale;
+    const w = innerWidth, h = innerHeight, p = Math.max(TIERS[this.tier].over || 0, Math.min(devicePixelRatio, TIERS[this.tier].px)) * this.scale;
     this.r.setPixelRatio(p); this.r.setSize(w, h, false);
     const W = Math.max(2, Math.floor(w * p)), H = Math.max(2, Math.floor(h * p));
     this.rt.setSize(W, H); for (const b of this.b) b.setSize(Math.max(1, W >> 2), Math.max(1, H >> 2)); this.f.asp.value = w / h;
@@ -105,7 +114,7 @@ export class Film {
     this.down.uniforms.t.value = this.rt.texture; this.down.uniforms.d.value.set(1 / this.rt.width, 1 / this.rt.height); this.pass(this.down, a);
     this.blur.uniforms.t.value = a.texture; this.blur.uniforms.d.value.set(1 / a.width, 0); this.pass(this.blur, b);
     this.blur.uniforms.t.value = b.texture; this.blur.uniforms.d.value.set(0, 1 / a.height); this.pass(this.blur, a);
-    this.f.t.value = this.rt.texture; this.f.b.value = a.texture; this.f.time.value = U.uTime.value % 100; this.pass(this.comp, null);
+    const T = Math.tan(cam.fov * Math.PI / 360); this.f.tn.value.set(T * cam.aspect, T); this.f.nf.value.set(cam.near, cam.far); this.f.cw.value.copy(cam.matrixWorld); this.f.t.value = this.rt.texture; this.f.b.value = a.texture; this.f.time.value = U.uTime.value % 100; this.pass(this.comp, null);
     r.shadowMap.autoUpdate = au;
   }
 }

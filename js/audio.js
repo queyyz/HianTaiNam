@@ -1,5 +1,6 @@
-// Everything except the spoken lines is synthesised here.
-import { LINES } from './script.js';
+// Steps, splashes and creaks are recordings (assets/sfx, CC0, see tools/make_sfx.mjs); the spoken lines are files too. Everything else is synthesised here.
+import { LINES, MUTE } from './script.js';
+const SFX = { wood: 6, conc: 5, wet: 3, mud: 5, iron: 3, shal: 5, deep: 4, crk: 5 }, last = {};
 export class Sound {
   constructor() { this.buf = {}; this.voice = {}; this.vol = .9; }
   /** must run inside the tap itself, or Safari keeps it silent */
@@ -11,7 +12,7 @@ export class Sound {
     this.open(); if (this.c || !this.ctx) return; const c = this.c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = this.vol; const lim = c.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 9; lim.attack.value = .003; this.ears = c.createBiquadFilter(); this.ears.type = 'lowpass'; this.ears.frequency.value = 20000; this.master.connect(this.ears).connect(lim).connect(c.destination); // closes when your head goes under
     this.fx = c.createGain(); this.fx.connect(this.master); this.rev = c.createConvolver(); this.rev.buffer = this.make(1.7, (t, i, ch) => (Math.random() * 2 - 1) * Math.pow(1 - t / 1.7, 3.2), 2); const rg = c.createGain(); rg.gain.value = .34; this.rev.connect(rg).connect(this.master); this.amb = c.createGain(); this.amb.connect(this.master); this.duck = c.createGain(); this.duck.connect(this.master);
-    this.synth(); this.beds();
+    this.synth(); this.beds(); for (const [k, n] of Object.entries(SFX)) for (let i = 0; i < n; i++) fetch(`assets/sfx/${k}${i}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => c.decodeAudioData(b)).then(b => { this.buf[k + i] = b; }).catch(() => { });
   }
   setVol(v) { this.vol = v; if (this.master) this.master.gain.setTargetAtTime(v, this.c.currentTime, .05); }
   make(sec, fn, ch = 1) { const c = this.c, b = c.createBuffer(ch, Math.max(1, sec * c.sampleRate | 0), c.sampleRate); for (let k = 0; k < ch; k++) { const d = b.getChannelData(k); for (let i = 0; i < d.length; i++) d[i] = fn(i / c.sampleRate, i, k); } return b; }
@@ -58,16 +59,34 @@ export class Sound {
   }
   play(name, { v = 1, rate = 1, at, delay = 0, rev = .3, lp } = {}) {
     const c = this.c; if (!c || !this.buf[name]) return; const s = c.createBufferSource(); s.buffer = this.buf[name]; s.playbackRate.value = rate; const g = c.createGain(); g.gain.value = v; let n = s.connect(g); if (lp) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; n = n.connect(f); }
-    if (at) { const p = c.createPanner(); Object.assign(p, { panningModel: 'HRTF', refDistance: 1.6, rolloffFactor: 1.3 }); p.positionX.value = at[0]; p.positionY.value = at[1]; p.positionZ.value = at[2]; n = n.connect(p); } n.connect(this.fx); if (rev) { const r = c.createGain(); r.gain.value = rev; n.connect(r).connect(this.rev); } s.start(c.currentTime + delay); return s;
+    if (at) { const p = c.createPanner(); Object.assign(p, { panningModel: 'HRTF', refDistance: 1.6, rolloffFactor: 1.3 }); p.positionX.value = at[0]; p.positionY.value = at[1]; p.positionZ.value = at[2]; n = n.connect(p); } n.connect(this.fx); if (rev) { const r = c.createGain(); r.gain.value = rev; n.connect(r).connect(this.rev); } s.start(c.currentTime + delay); this.tape?.push([s, g, c.currentTime + delay]); return s;
   }
+  /** a film keeps its sounds on a tape, so that skipping it silences what is still ringing or yet to come */
+  record() { this.tape = []; }
+  cutTape() { const c = this.c; for (const [s, g, t] of this.tape || []) try { if (t > c.currentTime) { s.stop(); g.disconnect(); continue; } g.gain.setTargetAtTime(0, c.currentTime, .12); s.stop(c.currentTime + .7); } catch { } this.tape = null; }
+  /** a recorded line, fetched once however often it is asked for */
+  take1(id, first) { const q = this.line1 ||= [], i = first ? q.findIndex(g => g.id === id) : -1; if (i > 0) q.unshift(...q.splice(i, 1)); return (this.wait ||= {})[id] ||= this.slot(id, first).then(() => fetch(`assets/voice/${id}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => this.c.decodeAudioData(b)).then(b => this.voice[id] = b).finally(() => { this.busy--; this.line1.shift()?.(); })).catch(e => { delete this.wait[id]; throw e; }); }
+  /** three at a time: phones choke on all of them at once. A line somebody is about to speak goes to the front */
+  slot(id, first) { return new Promise(r => { const go = () => { this.busy = (this.busy || 0) + 1; r(); }; go.id = id; if ((this.busy || 0) < 3) go(); else first ? this.line1.unshift(go) : this.line1.push(go); }); }
   steps(k, o) { this.play(k + (Math.random() * (k === 'creak' ? 3 : 4) | 0), { rate: .9 + Math.random() * .2, ...o }); }
+  /** one of the takes, never the same twice running */
+  take(k, o = {}) { const n = SFX[k]; let i = Math.random() * n | 0; if (i === last[k]) i = (i + 1) % n; last[k] = i; if (!this.buf[k + i]) return this.steps(k === 'shal' || k === 'deep' || k === 'mud' ? 'wade' : 'step', o); return this.play(k + i, { rate: .92 + Math.random() * .16, ...o }); }
+  /** a foot coming down. on: wood | conc | iron | mud, depth: water over that floor, hard: 0 creeping .. 1 running, damp: the foot is still wet */
+  foot(on, depth = 0, hard = .4, { at, v = 1, lp = 0, damp = 0 } = {}) {
+    const o = (a, b) => ({ at, lp, rev: on === 'conc' || on === 'iron' ? .5 : .16, ...b, v: v * a * (.55 + .6 * hard) * (.85 + Math.random() * .3) });
+    if (depth > .32) { this.take('deep', o(.62)); this.play('wade' + (Math.random() * 4 | 0), o(.20, { rate: .62 + Math.random() * .14, delay: .10 })); if (on === 'wood' && Math.random() < .12) this.take('crk', o(.12, { lp: 700, rate: .7 })); return; }
+    if (depth > .02) { this.take('shal', o(.34 + depth)); this.take(on, o(.30 * (1 - depth * 2.4), { lp: lp || 1500 })); if (on === 'wood' && Math.random() < .14) this.take('crk', o(.18, { rate: .75 })); return; }
+    this.take(on, o(on === 'iron' ? .30 : on === 'mud' ? .55 : .62)); if (on === 'wood') { this.play('step' + (Math.random() * 4 | 0), o(.34, { rate: .7 + Math.random() * .12 })); if (Math.random() < .20 + .10 * hard) this.take('crk', o(.12 + Math.random() * .16, { rate: .78 + Math.random() * .4, delay: .04 + Math.random() * .1 })); } // the boards sag, then complain
+    if (damp > 0 && on !== 'mud') this.take('wet', o(.42 * damp));
+  }
   async line(id, at, still = () => true) {
     const c = this.c; if (!c) return 0;
-    try { this.voice[id] ||= await fetch(`assets/voice/${id}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => c.decodeAudioData(b)); } catch { return 0; } if (!still()) return 0; // cancelled while loading
+    if (MUTE.has(id)) { const w = LINES[id][0]; if (still() && w !== 'khem') w === 'phone' ? this.play('click', { v: .3, at, rate: 1.6 }) : this.play('whis', { v: w === 'end' || w === 'head' || w === 'kid' ? .28 : .4, at, rate: w === 'kid' || w === 'hide' || w === 'kidkhem' ? 1.5 : 1, rev: .6 }); return 0; }
+    try { if (!this.voice[id]) await this.take1(id, true); } catch { return 0; } if (!still()) return 0; // cancelled while loading
     const who = LINES[id][0], s = c.createBufferSource(); s.buffer = this.voice[id]; const g = c.createGain(); g.gain.value = who === 'base' ? .5 : .95; let n = s.connect(g); if (at) { const p = c.createPanner(); Object.assign(p, { panningModel: 'HRTF', refDistance: 2.2, rolloffFactor: .9 }); p.positionX.value = at[0]; p.positionY.value = at[1]; p.positionZ.value = at[2]; n = n.connect(p); n.connect(this.rev); } n.connect(this.duck); this.now?.stop(); this.now = s; s.onended = () => { if (this.now === s) this.now = null; }; s.start();
     if (who === 'base') { this.play('stat', { v: .14, rev: 0 }); const t = c.createBufferSource(); t.buffer = this.buf.stat; t.loop = true; const G = c.createGain(); G.gain.value = .022; t.connect(G).connect(this.master); t.start(); t.stop(c.currentTime + s.buffer.duration); s.addEventListener('ended', () => { try { t.stop(); } catch { } }); } return s.buffer.duration;
   }
-  preload() { return Promise.all(Object.keys(LINES).map(async id => { try { const b = await fetch(`assets/voice/${id}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()); this.voice[id] ||= await this.c.decodeAudioData(b); } catch { } })); }
+  preload() { return Promise.all(Object.keys(LINES).filter(id => !MUTE.has(id)).map(id => this.take1(id).catch(() => { }))); }
   /** per frame: where the ears are, how covered they are, how frightened to sound */
   frame(cam, o) {
     const c = this.c; if (!c) return; const t = c.currentTime, L = c.listener, e = cam.matrixWorld.elements, set = (p, v) => p && p.setTargetAtTime(v, t, .03);

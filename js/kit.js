@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { std, flood, tex, U, TIERS } from './gfx.js';
 import { PROPS } from './props.js';
+import { pupil, kidMats } from './ghost.js';
+import { REAL, modelMat } from './models.js';
+import { STORY } from './places.js';
 import { board } from './map.js';
 
 let seed = 7; export const R = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
@@ -17,15 +20,17 @@ let MATS; const mats = () => MATS ||= {
       metal: flood(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .55, normalMap: tex('rust_n'), normalScale: new THREE.Vector2(.35, .35), side: THREE.DoubleSide }), { stain: 0 }),
       glass: flood(new THREE.MeshStandardMaterial({ color: 0x9db5ab, roughness: .08, transparent: true, opacity: .28, side: THREE.DoubleSide, depthWrite: false }), { stain: 0 }),
       hair: flood(new THREE.MeshStandardMaterial({ color: 0x0b0908, roughness: .35, side: THREE.DoubleSide }), { stain: 0 }),
+      ...kidMats(),
     };
 
+const KEEP = /^(boy|girl|ph)_/; // sculpts and downloaded models stay indexed
 const TINT = { cream: ['flat', 0x7a7566], black: ['flat', 0x17181a], red: ['flat', 0x6a1d16], blue: ['flat', 0x24394a], green: ['flat', 0x33493c], straw: ['flat', 0x57492c], tin: ['metal', 0x6d7171], brass: ['metal', 0x7a5b27] };
 export class Kit {
   constructor(scene, s) { seed = s; this.parent = scene; this.scene = new THREE.Group(); scene.add(this.scene); this.parts = {}; this.cols = []; this.floors = []; this.dyn = {}; this.mats = mats(); }
   dispose() { this.parent.remove(this.scene); const keep = new Set(Object.values(this.mats)); this.scene.traverse(o => { if (!o.geometry) return; o.geometry.dispose(); if (!keep.has(o.material)) { if (o.material.map?.isCanvasTexture) o.material.map.dispose(); o.material.dispose(); } }); }
   // ---- builders
   put(mat, g) {
-    if (g.index) g = g.toNonIndexed(); const t = TINT[mat]; if (t) { const c = new THREE.Color(t[1]), n = g.attributes.position.count, a = new Float32Array(n * 3), k = R(.86, 1.1); for (let i = 0; i < n; i++) a.set([c.r * k, c.g * k, c.b * k], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); mat = t[0]; }
+    if (KEEP.test(mat)) { if (mat.startsWith('ph_')) this.mats[mat] ||= modelMat(mat); (this.parts[mat] ||= []).push(g); return; } if (g.index) g = g.toNonIndexed(); const t = TINT[mat]; if (t) { const c = new THREE.Color(t[1]), n = g.attributes.position.count, a = new Float32Array(n * 3), k = R(.86, 1.1); for (let i = 0; i < n; i++) a.set([c.r * k, c.g * k, c.b * k], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); mat = t[0]; }
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k); (this.parts[mat] ||= []).push(g);
   }
   /** box whose wood grain follows its longest side */
@@ -97,13 +102,8 @@ export class Kit {
   leaf(n, w, h, mat = 'paint') { this.group(n, 0, 0, 0, () => { for (let i = 0; i < 5; i++) this.box(mat, w * (i + .5) / 5, h / 2, 0, w / 5 - .006, h, .035); for (const y of [.35, h / 2, h - .3]) this.box('dark', w / 2, y, .03, w - .02, .1, .03); }); return this.dyn[n]; }
   palm(x, z, h, k = 1) { let px = x, pz = z; const lx = R(-.12, .12), lz = R(-.12, .12); for (let i = 0; i < 6; i++) { const y = -1 + i * h / 6; this.cyl('dark', px + lx * i * .5, y, y + h / 6 + .06, pz + lz * i * .5, .15 * k - i * .012, .14 * k - i * .012, 7); } const cx = px + lx * 2.8, cz = pz + lz * 2.8, cy = h - 1; for (let f = 0; f < 12; f++) { const a = f / 12 * 6.283 + R(-.2, .2), L = R(2, 2.9) * k, up = R(.1, .9), g = new THREE.PlaneGeometry(1, 1, 1, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const s = p.getX(i) * 2, t = p.getY(i) + .5, w = Math.sin(Math.min(1, t * 1.15 + .08) * 3.1) * .34 * k, r = t * L, y = up * r - r * r * .36; p.setXYZ(i, cx + Math.cos(a) * r - Math.sin(a) * w * s, cy + y - Math.abs(s) * w * .55, cz + Math.sin(a) * r + Math.cos(a) * w * s); } g.computeVertexNormals(); this.put('leaf', g); } }
   ball(mat, x, y, z, r, sy = 1) { const g = new THREE.SphereGeometry(r, 14, 10); g.scale(1, sy, 1); g.translate(x, y, z); this.put(mat, g); }
-  /** a pupil, facing +z, feet at y. Every third one wears shorts, the others a skirt */
-  kid(x, y, z, k = 1) {
-    const n = this.kidN = (this.kidN || 0) + 1, boy = n % 3 === 0, L = (m, pts, dx = 0, dz = 0) => { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0] * k, p[1] * k)), 14); g.scale(1, 1, .78); g.translate(x + dx * k, y, z + dz * k); this.put(m, g); };
-    for (const s of [-1, 1]) { L('skin', [[.03, 0], [.034, .12], [.042, .3], [.046, .52]], .055 * s); if (boy) L('shade', [[.075, .40], [.078, .55], [.07, .66]], .055 * s); this.cyl('shirt', x + .118 * s * k, y + .74 * k, y + .92 * k, z, .036 * k, .034 * k, 8, { rz: .16 * s }); this.cyl('skin', x + .148 * s * k, y + .46 * k, y + .76 * k, z + .008, .019 * k, .025 * k, 8, { rz: .06 * s }); this.ball('skin', x + .157 * s * k, y + .44 * k, z + .01, .024 * k, 1.4); }
-    if (!boy) L('shade', [[.165, .36], [.16, .40], [.115, .62], [.10, .69]]); L('shirt', [[.118, .62], [.115, .74], [.125, .86], [.115, .915], [.07, .95], [.036, .965]]); L('skin', [[.03, .94], [.03, 1.03]]);
-    this.ball('skin', x, y + 1.085 * k, z + .004, .084 * k, 1.16); this.ball('hair', x, y + 1.125 * k, z - .026 * k, .098 * k, 1.0); if (!boy) { this.ball('hair', x, y + 1.05 * k, z - .045 * k, .082 * k, 1.1); } for (const s of [-1, 1]) this.ball('hair', x + .03 * s * k, y + 1.085 * k, z + .078 * k, .012 * k);
-  }
+  /** a pupil, feet at y, turned by ry. pose: [clip, options] of ghost.js pupil() */
+  kid(x, y, z, k = 1, ry = 0, pose, who) { const n = this.kidN = (this.kidN || 0) + 1; who ||= n % 5 < 2 ? 'boy' : 'girl'; pose ||= ['idle', { u: (n * 3 % 5) / 5, yaw: ((n * 7) % 5 - 2) * .10, nod: .10 + (n % 3) * .07, tilt: ((n * 3) % 5 - 2) * .05 }]; const g = pupil(who, ...pose), m = new THREE.Matrix4().makeRotationY(ry).scale(new THREE.Vector3(k, k, k)).setPosition(x, y, z); for (const p of ['head', 'body']) this.put(`${who}_${p}`, g[p].clone().applyMatrix4(m)); }
   /** concrete wall with openings [from,to,y0,y1] */
   cwall(ax, at, from, to, y0, y1, holes = [], t = .24) {
     const piece = (a, b, lo, hi) => { if (b - a < .02 || hi - lo < .02) return; const m = (a + b) / 2, y = (lo + hi) / 2; ax === 'x' ? (this.box('conc', m, y, at, b - a, hi - lo, t, { s: 2.6 }), this.col(a, b, at - t / 2, at + t / 2, lo, hi)) : (this.box('conc', at, y, m, t, hi - lo, b - a, { s: 2.6 }), this.col(at - t / 2, at + t / 2, a, b, lo, hi)); };
@@ -117,7 +117,7 @@ export class Kit {
   glow(text, x, y, z, ry, h = .5, color = '#9fe0b0', k = .5) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = color; g.font = '700 104px Sarabun'; g.textAlign = 'center'; g.fillText(text, 64, 96); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(h, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, color: new THREE.Color(k, k, k) })); m.position.set(x, y, z); m.rotation.y = ry; m.renderOrder = 6; this.scene.add(m); return m; }
   boat() { this.group('boat', 0, 0, 0, () => { const N = 22, L = 4.4, g = new THREE.PlaneGeometry(1, 1, N, 10), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const u = p.getX(i) + .5, v = p.getY(i) * 2, e = Math.pow(Math.sin(Math.min(Math.max(u, .015), .985) * Math.PI), .55), a = v * 1.45, w = .56 * e; p.setXYZ(i, (u - .5) * L, .30 - Math.cos(a) * .42 * (.55 + .45 * e) + Math.pow(Math.abs(u - .5) * 2, 3) * .22, Math.sin(a) * w); uv.setXY(i, u * 3, v * .6); } g.computeVertexNormals(); this.mats.hull ||= std('wood', { side: THREE.DoubleSide }, { stain: 0 }); this.put('hull', g); for (const x of [-1.2, .1, 1.3]) this.box('wood', x, .2, 0, .24, .03, x ? .92 : 1); this.box('wood', .5, .27, .2, 1.7, .03, .05, { ry: .12 }); this.box('wood', 1.4, .28, .31, .4, .02, .14, { ry: .12 }); }); return this.dyn.boat; }
 }
-Object.assign(Kit.prototype, PROPS);
+Object.assign(Kit.prototype, PROPS, REAL, STORY);
 export class Weather {
   constructor(scene, tier) { this.scene = scene; this.rain(tier); this.dust(); }
   rain(tier) {

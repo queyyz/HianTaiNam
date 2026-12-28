@@ -1,12 +1,12 @@
 // Chapter 1. The keeper's house: read, unlock, lower the water, fetch the key, and be caught by the flood.
 import { House, GROUND, LOW, MID, HIGH } from './house.js';
-import { LOG } from './script.js';
+import { LOG, LEVELS } from './script.js';
 import { sheet } from './map.js';
-const DOOR = [4.6, 1.3, .5], WEST = p => p.x < -4.15;
+const DOOR = [4.6, 1.3, .5], WEST = p => p.x < -4.15, PHONE = [11.4, .85, 3.72];
 export function chapter1(E) {
   const { G, P, U, V, $, clamp, lerp, ease, snd, water, ghost, after, once, say, think, hush, talking, setPhase, choice, die, hunt, paper, lockOpen, flash, cam, film, opt, yai, creep, lit, doubles: [nu, ma] } = E, S = () => E.S; let W, D;
   const spin = a => { D.crank.rotation.x += a; D.drum.rotation.x -= a; };
-  const marks = '<h3>รอยบากระดับน้ำ</h3><ul><li><b>๒๕๒๖</b>๒๑๔ ซม.</li><li><b>๒๔๘๕</b>๑๗๖ ซม.</li><li><b>๒๕๑๘</b>๑๓๙ ซม.</li><li><b>๒๕๐๒</b>๙๘ ซม.</li></ul><p>ปีนี้ยังไม่มีใครมาบาก</p>';
+  const marks = '<h3>รอยบากระดับน้ำ</h3><ul><li><b>๒๕๒๖</b><i>ถูกขูดออก</i></li><li><b>๒๔๘๕</b>๑๗๖ ซม.</li><li><b>๒๕๑๘</b>๑๓๙ ซม.</li><li><b>๒๕๐๒</b>๙๘ ซม.</li></ul><p>รอยสูงสุดอยู่เหนือหัวพอดี แต่ตัวเลขถูกมีดขูดจนอ่านไม่ออก</p>';
 
   async function door() {
     if (G.phase === 0) {
@@ -47,10 +47,20 @@ export function chapter1(E) {
   function behind() {
     let done = false; const call = () => { if (done) return; done = true; G.busy = true; say('k7').then(ok => { if (!ok) return; let t = 0; G.cine = dt => { t += dt; film.f.fade.value = clamp(1 - t / 2.5, 0, 1); if (t > 3.2) E.finish('ตอนจบ คนหลังประตู', 'คุณไม่ได้ขานรับ บานกลางจึงไม่เคยเปิด\nคืนน้ำหลากปีถัดมา มีคนเห็นตะเกียงแกว่งอยู่ที่บ้านหลังสุดท้ายในคุ้งน้ำ และมีเสียงผู้ชายเรียกอยู่หลังประตู', true); }; }); };
     E.behindCall = call; G.phase = 30; W.bedCol.on = true; D.bed.rotation.y = Math.PI / 2; D.lock.visible = true; D.knife.visible = false; G.bed = 0; water.set(MID); P.pos.set(5.6, 0, .6); P.y = P.eyeY = 0; P.yaw = Math.PI / 2; P.pitch = 0; P.on = false; P.depth = 0; G.busy = false; G.calling = false; E.goal();
-    film.f.fade.value = 0; after(1.5, () => think('ห้องนี้... ประตูล็อกจากข้างนอก')); after(6, () => say('y14', [7, .8, 1.8])); after(10.5, () => { snd.play('knock', { v: .6, at: [0, -.2, 6.5] }); }); for (let i = 0; i < 7; i++) after(12 + i * .62, () => snd.steps('step', { v: .8, at: [i * .35, .1, 5.2 - i * .7] })); after(12.5, () => think('มีคนพายเรือมา')); after(17, () => { think('เรียกเขาสิ'); G.calling = true; E.goal(); }); after(32, call);
+    film.f.fade.value = 0; after(1.5, () => think('ห้องนี้... ประตูล็อกจากข้างนอก')); after(6, () => say('y14', [7, .8, 1.8])); after(10.5, () => { snd.play('knock', { v: .6, at: [0, -.2, 6.5] }); }); for (let i = 0; i < 7; i++) after(12 + i * .62, () => snd.foot('wood', 0, .6, { v: 1.3, damp: 1, at: [i * .35, .1, 5.2 - i * .7] })); after(12.5, () => think('มีคนพายเรือมา')); after(17, () => { think('เรียกเขาสิ'); G.calling = true; E.goal(); }); after(32, call);
   }
 
+  function bookRead() { paper(LEVELS); if (!G.bag.lv) { G.bag.lv = 1; E.keep(); after(.2, () => E.goal()); after(1.6, () => { if (G.phase < 3) { G.ringing = 24; G.rt = 0; G.fear = Math.max(G.fear, .3); } }); } }
+  async function phoneUp() {
+    if (!G.ringing) return think('โทรศัพท์ของกรม สายขาดห้อยอยู่ใต้โต๊ะ', 3.5);
+    G.ringing = 0; snd.play('click', { v: .8, at: PHONE }); G.fear = .5; if (!await say('p1', PHONE)) return; if (!await say('p2', PHONE)) return; think('สายขาดอยู่แบบนี้... แล้วใครโทรมา', 3.5); G.ev.phone = true;
+  }
   const things = [
+    { p: V(10.82, .8, 3.86), r: 1.7, when: () => G.phase < 9, label: () => 'อ่านสมุดวัดน้ำ', use: bookRead },
+    { p: V(...PHONE), r: 1.6, when: () => G.phase < 9, label: () => G.ringing ? 'รับโทรศัพท์' : 'ดูโทรศัพท์', use: phoneUp },
+    { p: V(2.6, -1.75, -.7), r: 1.9, when: () => G.phase === 3, label: () => 'ดูเรือคว่ำ', use: () => { think('เรือของโรงเรียน ผ้าใบขาดคลุมอยู่... กลิ่นผ้าใบเปียกนี่ เหมือนเคยได้กลิ่นมาก่อน', 4.5); G.fear = Math.max(G.fear, .35); } },
+    { p: V(1.3, -1.2, 3.1), r: 1.6, when: () => G.phase === 3, label: () => 'ดูรอยเล็บที่เสา', use: () => { think('รอยเล็บเด็ก มีเศษเสื้อนักเรียนพันอยู่ มีเด็กเกาะเสาต้นนี้ไว้ทั้งคืน', 4.5); G.fear = Math.max(G.fear, .4); } },
+    { p: V(4.62, .05, -.62), r: 1.9, when: () => G.phase === 6, label: () => 'ดูร่องกระดาน', use: () => think('ห้องนี้ล็อกจากข้างใน ร่องกว้างพอให้กุญแจหล่น... ยายหย่อนกุญแจลงไปเอง', 5) },
     { p: V(1.15, 1.5, 3.12), r: 2, flat: true, label: () => 'ดูแผนที่', use: () => { paper(sheet(1)); if (!G.bag.map1) { G.bag.map1 = 1; E.keep(); } } },
     { p: V(4.14, 1.05, .5), r: 1.9, when: () => G.phase === 30, label: () => 'เรียกคนข้างนอก', use: () => E.behindCall() },
     { p: V(3.93, 1.05, .5), r: 1.7, when: () => G.phase < 6 && !G.bed, label: () => G.phase === 5 ? 'ไขกุญแจ' : G.phase === 0 ? 'เรียกคนในห้อง' : 'คุยกับยาย', hold: () => G.phase === 5 ? 1.4 : 0, use: door },
@@ -83,7 +93,7 @@ export function chapter1(E) {
   }
 
   return {
-    id: 1, roof: [[-4.5, 8.5, -8.1, 6.6], [-14.5, -7.5, -3.6, 6.6], [9.7, 15.5, -9.6, -2.9]], slabs: [[-4, 8, -3, 6, 0]], things, behind,
+    id: 1, roof: [[-4.5, 8.5, -8.1, 6.6], [-14.5, -7.5, -3.6, 6.6], [9.7, 15.5, -9.6, -2.9], [8.5, 12.9, 2.8, 7.4]], slabs: [[-4, 8, -3, 6, 0]], things, behind,
     director: () => [1, 2, 3, 5, 6].includes(G.phase),
     scares: [
       { id: 'door1', when: () => G.phase === 0 && P.pos.z < 2 && P.pos.x > -1, run: () => { snd.play('slam', { v: .8, at: [-2.1, 1, -3] }); G.fear = .4; } },
@@ -94,6 +104,7 @@ export function chapter1(E) {
       { id: 'walk', when: () => G.phase < 3 && P.pos.x < -5 && P.pos.z < -4.4, run: () => S().cross(ma) },
       { id: 'kitchen', when: () => G.phase >= 1 && G.phase < 3 && P.pos.x > -3.4 && P.pos.x < 1 && P.pos.z < -4 && P.y > -.7, run: () => S().hang(nu) },
       { id: 'shed', when: () => G.phase < 3 && P.pos.x > 10.8, run: () => S().peek(ma, 14.3, -.1, -6.6, { wait: 12, hold: .5, hard: .5 }) },
+      { id: 'hut', when: () => G.phase < 3 && G.ev.phone && P.pos.x > 9.2 && P.pos.z > 3.2, run: () => S().behind(ma) },
       { id: 'under', when: () => G.phase === 3 && P.y < -1.8 && P.pos.z > -2.6, run: () => S().peek(ma, -2.4, -2.2, 1.6, { wait: 14, range: 7, hold: .4, hard: .7 }) },
       { id: 'mud', when: () => G.phase === 3 && P.y < -1.8 && P.pos.z > .8 && P.pos.x < 2.5, run: () => S().hands(3) },
       { id: 'back', when: () => G.phase === 5 && P.pos.z > -2.4 && P.pos.x < 4, run: () => S().rush(nu, 5) },
@@ -101,17 +112,17 @@ export function chapter1(E) {
     ],
     marks() {
       const n = G.phase, w = E.way, up = [7.25, .9, -6.9]; if (P.y < -.7) return [n === 3 ? { p: [-1.3, -.9, 3.1], t: 'กุญแจ' } : { p: P.pos.x > 6.6 && P.pos.z < -3 ? up : [7.25, P.y + 1.3, -3.2], t: 'บันได' }];
-      if (n === 1) return [G.cab ? { p: w(-13.6, .9, -1.2) } : !G.bag.log ? { p: w(-13.5, .95, 2.35) } : !G.bag.marks ? { p: w(0, 1.25, -.2) } : { p: w(-13.42, 1.05, -1.25) }];
+      if (n === 1) return [G.cab ? { p: w(-13.6, .9, -1.2) } : !G.bag.log ? { p: w(-13.5, .95, 2.35) } : !G.bag.lv ? { p: w(10.82, .95, 3.86), t: 'สมุดวัดน้ำ' } : { p: w(-13.42, 1.05, -1.25) }];
       if (n === 2) return [{ p: G.bag.pin ? w(4.6, .8, -7.3) : w(13.35, .95, -8.4) }]; if (n === 3) return [{ p: w(...up), t: 'บันได' }];
       return n === 0 || n === 5 ? [{ p: w(3.93, 1.15, .5) }] : n === 6 ? [{ p: w(5, .85, -2.5) }] : n === 7 ? [{ p: w(.78, .9, 5.93), t: 'เรือ' }] : n === 30 ? [{ p: [4.14, 1.15, .5] }] : [];
     },
     steps() {
       if (G.phase === 1 && G.cab) return { s: [['เปิดตู้ในห้องหลังของเรือนเล็ก', true], ['หยิบมือหมุนกว้าน', false]] };
-      if (G.phase === 1) return { s: [['อ่านสมุดบันทึกที่เรือนเล็ก', !!G.bag.log], ['ดูรอยระดับน้ำที่เสากลางเรือนใหญ่', !!G.bag.marks], ['เปิดตู้ในห้องหลังของเรือนเล็ก', false]] };
+      if (G.phase === 1) return { s: [['อ่านสมุดบันทึกที่เรือนเล็ก', !!G.bag.log], ['อ่านสมุดวัดน้ำที่เรือนวัดน้ำ', !!G.bag.lv], ['เปิดตู้ในห้องหลังของเรือนเล็ก', false]] };
       if (G.phase === 2) return { s: [['หยิบมือหมุนกว้าน', true], ['หาสลักกว้านในโรงเรือ', !!G.bag.pin], ['หมุนกว้านที่ชานหลังบ้าน', false]] };
     },
     items() { const n = G.phase, b = G.bag; return n === 30 ? ['torch'] : ['torch', b.log && 'log', n < 3 && b.pin && 'pin', n === 2 && 'crank', (n === 4 || n === 5) && 'key', n === 7 && 'knife'].filter(Boolean); },
-    goalNow: n => n === 1 && G.cab ? ['หยิบมือหมุนกว้าน', 'มือหมุนอยู่ในตู้ที่เปิดแล้ว ในห้องหลังของเรือนเล็ก'] : n === 30 ? G.calling ? ['เรียกคนข้างนอก', 'เดินไปที่ประตู'] : null : n === 1 && G.bag.log ? ['เปิดตู้ในห้องหลังของเรือนเล็ก', 'รหัสคือระดับน้ำของปีที่นวลหายไป ดูรอยที่เสากลางเรือนใหญ่'] : n === 2 && !G.bag.pin ? ['หาสลักกว้านในโรงเรือ', 'โรงเรืออยู่สุดชานหลังบ้าน เดินผ่านครัวแล้วข้ามสะพานไปทางขวา'] : null,
+    goalNow: n => n === 1 && G.cab ? ['หยิบมือหมุนกว้าน', 'มือหมุนอยู่ในตู้ที่เปิดแล้ว ในห้องหลังของเรือนเล็ก'] : n === 30 ? G.calling ? ['เรียกคนข้างนอก', 'เดินไปที่ประตู'] : null : n === 1 && G.bag.log ? ['เปิดตู้ในห้องหลังของเรือนเล็ก', 'รหัสคือระดับน้ำของปีที่นวลหายไป เปิดสมุดที่เรือนวัดน้ำดู ข้ามสะพานทางขวาของหน้าชาน'] : n === 2 && !G.bag.pin ? ['หาสลักกว้านในโรงเรือ', 'โรงเรืออยู่สุดชานหลังบ้าน เดินผ่านครัวแล้วข้ามสะพานไปทางขวา'] : null,
     mapAt: { id: 'map1', phase: 0, p: [1.15, 1.5, 3.12] },
     spawn: { 0: [0, 5.1, 0], 1: [2.6, .4, -1.2], 2: [-3.0, -1.25, 1.2], 3: [5.4, -6.4, -.6], 5: [7.2, -7.1, 1.2], 7: [5.4, -.4, 1.2] },
     goals: {
@@ -125,37 +136,38 @@ export function chapter1(E) {
       7: ['ตัดเชือกเรือที่หน้าชาน', 'ประตูหน้าบ้านถูกดันปิด ให้อ้อมครัว เลี้ยวซ้ายไปเรือนเล็ก แล้วข้ามสะพานมาหน้าชาน ตัวในน้ำตามคลื่น ส่วนยายกลัวแสง'],
     },
     nav: {
-      room: p => p.x > 8 && p.z < -3.4 ? 'shed' : p.z < -3 ? p.x > 2 ? 'deck' : p.x > -4 ? 'kit' : p.x > -8.4 ? 'ww' : 'wc' : p.x < -8 ? p.z > 1.5 ? 'wf' : p.z < -1.6 ? 'wb' : p.x < -11.3 ? 'wbN' : 'wbE' : p.x < -4 ? 'br' : p.z > 3 ? 'ver' : p.x > 4 ? 'bed' : 'main',
-      get doors() { return [{ a: 'main', b: 'bed', x: 4, z: .48, nx: 1, nz: 0 }, ...(G.front ? [] : [{ a: 'main', b: 'ver', x: 0, z: 3, nx: 0, nz: 1 }]), { a: 'main', b: 'kit', x: -2.1, z: -3, nx: 0, nz: -1 }, { a: 'kit', b: 'deck', x: 2, z: -5, nx: 1, nz: 0 }, { a: 'deck', b: 'shed', x: 8, z: -7.17, nx: 1, nz: 0 }, { a: 'kit', b: 'ww', x: -4, z: -5.1, nx: -1, nz: 0 }, { a: 'ww', b: 'wc', x: -8.4, z: -5.1, nx: -1, nz: 0 }, { a: 'wc', b: 'wb', x: -9.1, z: -3, nx: 0, nz: 1 }, { a: 'wb', b: 'wbN', x: -12.2, z: -1.6, nx: 0, nz: 1 }, { a: 'wb', b: 'wbE', x: -9.0, z: -1.6, nx: 0, nz: 1 }, { a: 'wbN', b: 'wbE', x: -11.3, z: .95, nx: 1, nz: 0 }, { a: 'wbN', b: 'wf', x: -12.2, z: 1.5, nx: 0, nz: 1 }, { a: 'wf', b: 'br', x: -8, z: 4.3, nx: 1, nz: 0 }, { a: 'br', b: 'ver', x: -4, z: 4.3, nx: 1, nz: 0 }]; },
+      room: p => p.x > 8 && p.z < -3.4 ? 'shed' : p.z < -3 ? p.x > 2 ? 'deck' : p.x > -4 ? 'kit' : p.x > -8.4 ? 'ww' : 'wc' : p.x < -8 ? p.z > 1.5 ? 'wf' : p.z < -1.6 ? 'wb' : p.x < -11.3 ? 'wbN' : 'wbE' : p.x < -4 ? 'br' : p.z > 3 ? p.x > 9 ? 'hut' : p.x > 4 ? 'hw' : 'ver' : p.x > 4 ? 'bed' : 'main',
+      get doors() { return [{ a: 'main', b: 'bed', x: 4, z: .48, nx: 1, nz: 0 }, ...(G.front ? [] : [{ a: 'main', b: 'ver', x: 0, z: 3, nx: 0, nz: 1 }]), { a: 'ver', b: 'hw', x: 4, z: 4.5, nx: 1, nz: 0 }, { a: 'hw', b: 'hut', x: 9, z: 4.5, nx: 1, nz: 0 }, { a: 'main', b: 'kit', x: -2.1, z: -3, nx: 0, nz: -1 }, { a: 'kit', b: 'deck', x: 2, z: -5, nx: 1, nz: 0 }, { a: 'deck', b: 'shed', x: 8, z: -7.17, nx: 1, nz: 0 }, { a: 'kit', b: 'ww', x: -4, z: -5.1, nx: -1, nz: 0 }, { a: 'ww', b: 'wc', x: -8.4, z: -5.1, nx: -1, nz: 0 }, { a: 'wc', b: 'wb', x: -9.1, z: -3, nx: 0, nz: 1 }, { a: 'wb', b: 'wbN', x: -12.2, z: -1.6, nx: 0, nz: 1 }, { a: 'wb', b: 'wbE', x: -9.0, z: -1.6, nx: 0, nz: 1 }, { a: 'wbN', b: 'wbE', x: -11.3, z: .95, nx: 1, nz: 0 }, { a: 'wbN', b: 'wf', x: -12.2, z: 1.5, nx: 0, nz: 1 }, { a: 'wf', b: 'br', x: -8, z: 4.3, nx: 1, nz: 0 }, { a: 'br', b: 'ver', x: -4, z: 4.3, nx: 1, nz: 0 }]; },
       /** she mostly searches where you have already been, so the way on tends to open up */
       get odds() { const o = ['bed', 'main', 'kit', 'ww', 'wb', 'wbN', 'wf', 'br', 'ver'], i = Math.max(1, o.indexOf(this.room(P.pos).replace('wc', 'ww').replace('wbE', 'wbN'))); return [...o.slice(0, i), ...o.slice(0, i), ...o.slice(0, i), ...o.slice(i)]; },
       wander: { bed: [[5, -1], [6.4, -.6]], main: [[-1, .2], [2, 1], [1.8, -1.9], [-2.2, -1.6]], ver: [[-2, 4.2], [2.4, 4.3]], kit: [[-1.2, -5.6], [.6, -5]], ww: [[-6.4, -5.1]], wb: [[-9.0, -2.2]], wbN: [[-11.9, -.4]], wf: [[-11.6, 3.4], [-9.4, 4.4]], br: [[-6, 4.3]] },
     },
     canCatch: () => water.level > .2,
     tip: p => p.pos.z > 4.2 ? 'ตัดเชือกจากบนม้านั่งได้ ไม่ต้องยืนในน้ำ หรือตัดทีละนิดแล้วรีบขึ้นที่แห้ง รอยเดิมไม่หาย' : 'ยืนบนของแห้ง เช่น เตียง หีบ หรือม้านั่ง แล้วรอให้เธอว่ายห่างก่อนค่อยลงน้ำ',
-    deepOk: () => G.phase === 4, stone: () => P.y < -.6, outside: p => p.x > 8.05 ? !(p.x > 10.2 && p.z > -9 && p.z < -3.5) : p.x < -4.05 ? !(p.x < -8 && p.z > -3 && p.z < 6) : p.z > 3.05 || p.z < -3 && p.x > 2,
+    deepOk: () => G.phase === 4, stone: () => P.y < -.6, outside: p => p.x > 8.05 ? !(p.x > 10.2 && p.z > -9 && p.z < -3.5 || p.x > 9 && p.z > 3.3 && p.z < 6.9) : p.x < -4.05 ? !(p.x < -8 && p.z > -3 && p.z < 6) : p.z > 3.05 || p.z < -3 && p.x > 2,
     unload() { W = D = null; },
     build() { W = new House(E.scene); D = W.dyn; E.rig.a.position.set(0, 1.92, .9); E.rig.a.color.set(0xff9a45); E.rig.a.distance = 9; E.rig.b.position.set(6.4, 1.3, -6.9); E.rig.b.color.set(0xff8a3c); E.rig.b.distance = 6; E.rig.c.position.set(-7, 5.5, 13); E.rig.c.color.set(0xa9c4cf); E.rig.c.distance = 26; return W; },
     phase(n) { if (n >= 3) G.bag.pin = 1; D.pin.visible = !G.bag.pin; D.crankItem.visible = n < 2; D.crank.visible = n >= 3; D.key.visible = n < 4; D.knife.visible = n < 7; D.lock.visible = n < 6; },
     restore(n) {
-      G.cab = n >= 2 ? 1 : 0; D.cabL.rotation.y = n >= 2 ? 1.9 : 0; D.cabR.rotation.y = n >= 2 ? -1.9 : 0; D.pad.visible = n < 2; G.bed = n >= 6 ? 1 : 0; W.bedCol.on = n < 6; D.bed.rotation.y = Math.PI / 2 + (n >= 6 ? 1.75 : 0);
+      G.ringing = 0; G.cab = n >= 2 ? 1 : 0; D.cabL.rotation.y = n >= 2 ? 1.9 : 0; D.cabR.rotation.y = n >= 2 ? -1.9 : 0; D.pad.visible = n < 2; G.bed = n >= 6 ? 1 : 0; W.bedCol.on = n < 6; D.bed.rotation.y = Math.PI / 2 + (n >= 6 ? 1.75 : 0);
       water.set(n === 3 ? LOW : n >= 7 ? HIGH - .3 : MID); U.uWater.value = water.level; W.gap.on = true; G.front = n >= 7 ? 1 : 0; W.frontCol.on = n >= 7; G.gate = n === 3 ? 1.5 : 0; D.gate.position.y = G.gate; D.boat.position.set(1.2, U.uWater.value, 7.3); D.rope.visible = true;
     },
     restored(n) { if (n === 2 && !G.bag.out) { P.pos.set(-12.6, 0, -1.2); P.y = P.pos.y = P.eyeY = 0; P.yaw = -2.6; } if (n === 7) { flood7(true); if (G.bag.far) { P.pos.set(-8.5, 0, 1.0); P.y = P.pos.y = P.eyeY = .47; P.yaw = 1.6; ghost.pos.set(-2.6, .1, -5); yai.m.gone = 14; } } },
     events(dt) {
       if (G.phase === 30) return; const { x, z } = P.pos, up = P.y > -.7;
+      if (G.ringing) { if (G.phase > 2 || (G.ringing -= dt) <= 0) G.ringing = 0; else if ((G.rt -= dt) < 0) { G.rt = 3.4; for (let i = 0; i < 22; i++) snd.play('bell', { v: .16, rate: i % 2 ? 3.1 : 2.75, delay: i * .052, at: PHONE }); } }
       if (G.phase === 0 && once('p0radio')) after(1.2, () => { say('r1'); say('r2'); });
       if (G.phase === 0 && z < 2.6 && up && once('p0y1')) { hush(); say('y1', DOOR); }
       if (G.phase >= 1 && G.phase < 3 && !G.hole && up && Math.hypot(x - 1.9, z + 1.05) < 2.1 && P.pitch < -.22 && once('p1hole')) { G.hole = 1; ghost.show('pass', 1.9, U.uWater.value - .5, 1.6, 0); ghost.speed = 0; snd.play('hum', { v: .22, at: [1.9, -.4, -1], rev: .7 }); }
       if (ghost.mode === 'pass') { const near = Math.abs(ghost.pos.z + 1.25) < .55; ghost.reach = near ? .8 : 0; if (near && once('p1face')) { snd.play('sting', { v: .55 }); G.fear = .9; } ghost.swim(1.9, -4.2, near ? .24 : .95, dt, .115, water); if (ghost.pos.z < -3.6) { ghost.off(); G.hole = 0; think('มีคนอยู่ใต้น้ำ'); } }
-      if (G.phase === 2 && x < 1 && z < -4.2 && z > -7 && up && once('p2kit')) for (let i = 0; i < 9; i++) after(.8 + i * .42, () => { const k = Math.max(.12, 1 - i / 9), a = P.yaw; water.ripple(P.pos.x + Math.sin(a) * (3.4 * k + .5), P.pos.z + Math.cos(a) * (3.4 * k + .5), .55); snd.steps('wade', { v: .5, at: [P.pos.x + Math.sin(a) * (3.4 * k + .5), -.3, P.pos.z + Math.cos(a) * (3.4 * k + .5)], lp: 1400 }); G.fear = Math.max(G.fear, .5 * (1 - k)); });
+      if (G.phase === 2 && x < 1 && z < -4.2 && z > -7 && up && once('p2kit')) for (let i = 0; i < 9; i++) after(.8 + i * .42, () => { const k = Math.max(.12, 1 - i / 9), a = P.yaw; water.ripple(P.pos.x + Math.sin(a) * (3.4 * k + .5), P.pos.z + Math.cos(a) * (3.4 * k + .5), .55); snd.foot('wood', .2, .4, { v: 1.1, at: [P.pos.x + Math.sin(a) * (3.4 * k + .5), -.3, P.pos.z + Math.cos(a) * (3.4 * k + .5)], lp: 1800 }); G.fear = Math.max(G.fear, .5 * (1 - k)); });
       if (G.phase === 3 && !up && z > -1.6 && once('p3call')) underCall();
       if (G.phase === 6 && x > 4.6 && once('p6in')) G.fear = .4;
       if (G.phase >= 5 && G.phase < 8 && cam.position.y < U.uWater.value + .02) return die('ใต้ถุนจมหมดแล้ว อยู่บนเรือนไว้');
       if (ghost.mode === 'chase') chase(dt); else if (ghost.mode === 'hunt') { hunt(dt, { slow: P.depth < .1 ? .95 : .58, ear: .5, soft: .3 }); if (G.phase === 7 && !G.bag.far && P.pos.x < -8.2 && P.pos.z > .3) { G.bag.far = 1; E.keep(); } } if (!G.dead) mother(dt);
     },
     light(rig, t, fk) {
-      const c = cam.position, below = c.y < -.25, inBed = c.x > 4 && c.z > -3 && c.z < 3; const east = c.x > 8.5, L = east ? D.lamp4 : D.lamp3; if (G.play) { rig.c.position.set(L.position.x, L.position.y - .75, L.position.z); rig.c.color.setHex(0xff9a45); rig.c.distance = 8; rig.c.intensity = (c.x < -4 || east) ? 3.0 * fk * (G.phase >= 7 ? .5 : 1) : 0; } else { rig.c.position.set(-7, 5.5, 13); rig.c.color.setHex(0xa9c4cf); rig.c.distance = 26; rig.c.intensity = 26; } D.lamp3.rotation.z = Math.sin(t * .8 + 2) * .03; D.lamp4.rotation.x = Math.sin(t * .7) * .05; rig.a.intensity = 5 * fk * (below ? .05 : inBed && (G.phase < 6 || G.phase === 30) ? G.phase === 30 ? 1.2 : .1 : 1) * (G.phase >= 7 ? .55 : 1); rig.b.intensity = 2.6 * fk; D.lamp.rotation.z = Math.sin(t * .9) * .03;
+      const c = cam.position, below = c.y < -.25, inBed = c.x > 4 && c.z > -3 && c.z < 3; const hut = c.x > 4.1 && c.z > 3.02, east = hut || c.x > 8.5, L = hut ? D.lamp5 : east ? D.lamp4 : D.lamp3; if (G.play) { rig.c.position.set(L.position.x, L.position.y - .75, L.position.z); rig.c.color.setHex(0xff9a45); rig.c.distance = 8; rig.c.intensity = (c.x < -4 || east) ? 3.0 * fk * (G.phase >= 7 ? .5 : 1) : 0; } else { rig.c.position.set(-7, 5.5, 13); rig.c.color.setHex(0xa9c4cf); rig.c.distance = 26; rig.c.intensity = 26; } D.lamp3.rotation.z = Math.sin(t * .8 + 2) * .03; D.lamp4.rotation.x = Math.sin(t * .7) * .05; D.lamp5.rotation.z = Math.sin(t * .75 + 1) * .04; rig.a.intensity = 5 * fk * (below ? .05 : inBed && (G.phase < 6 || G.phase === 30) ? G.phase === 30 ? 1.2 : .1 : 1) * (G.phase >= 7 ? .55 : 1); rig.b.intensity = 2.6 * fk; D.lamp.rotation.z = Math.sin(t * .9) * .03;
     },
     dynamics(dt) {
       if (G.front && G.front < 1) G.front = Math.min(1, G.front + dt * 3.5); { const k = G.front ? ease(G.front) : 0; D.front.rotation.y = lerp(-1.9, 0, k); D.front2.rotation.y = Math.PI + lerp(1.75, 0, k); }

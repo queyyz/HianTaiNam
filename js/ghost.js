@@ -1,9 +1,10 @@
-// The two dead women: Nuan, who went under the house in B.E. 2526, and her mother Maen, who opened the gate.
-// One skeleton, no recorded clips: every pose is solved each frame (feet and hands by IK), then every joint lags into it, so nothing ever snaps or stops dead.
+// The dead: Nuan, the teacher who went under the house in B.E. 2526; her mother Maen, who opened the gate; and the pupils.
+// One skeleton for all. Every pose is solved each frame (feet and hands by IK) and mixed with recorded body motion (clips.js), then every joint lags into it, so nothing ever snaps or stops dead.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { flood, tex, U } from './gfx.js';
 import DATA from './ghostdata.js';
+import CLIPS, { BONES } from './clips.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t, S = Math.sin, ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const _e = new THREE.Euler(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = Q(), _q2 = Q(), _v = V(), _w = V(), _x = V(), _y = V(), _z = V();
@@ -11,12 +12,14 @@ const SIDES = [['R', -1], ['L', 1]], FW = V(0, 0, 1);
 /** rotation that carries the frame (dir, axis) at rest to a new (dir, axis) */
 function frame(d0, a0, d1, a1, out) { _z.crossVectors(d0, a0).normalize(); _y.crossVectors(_z, d0).normalize(); _m.makeBasis(d0, _y, _z); _z.crossVectors(d1, a1).normalize(); _y.crossVectors(_z, d1).normalize(); _m2.makeBasis(_x.copy(d1), _y, _z); return out.setFromRotationMatrix(_m2.multiply(_m.transpose())); }
 
-// ---------- shared geometry and textures, unpacked once per woman
+const KIDS = ['boy', 'girl'];
+// ---------- shared geometry and textures, unpacked once per figure
 const packs = {}; function pack(who) {
   if (packs[who]) return packs[who]; const D = DATA[who], b = Uint8Array.from(atob(D.bin), c => c.charCodeAt(0)).buffer, J = D.joints.map(([n, p, r]) => ({ n, p, r: V(...r) })), id = Object.fromEntries(J.map((j, i) => [j.n, i])), G = {};
   for (const [k, h] of Object.entries(D.parts)) { const g = G[k] = new THREE.BufferGeometry(), i16 = new Int16Array(b, h.pos, h.n * 3), p = new Float32Array(h.n * 3); for (let i = 0; i < p.length; i++) p[i] = i16[i] / 16000; g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b, h.nor, h.n * 4), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(b, h.uv, h.n * 2), 2, true)); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(b, h.ji, h.n * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(b, h.jw, h.n * 4), 4, true)); g.setAttribute('cl', new THREE.BufferAttribute(new Uint8Array(b, h.cl, h.n), 1, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, h.idx, h.i), 1)); }
   // the left arm on its own, for hands that come out of the water
   { const g = new THREE.BufferGeometry(), s = G.body, ji = s.attributes.skinIndex, jw = s.attributes.skinWeight, ix = s.index.array, on = new Set(J.map((j, i) => [j.n, i]).filter(([n]) => /^(arm|fore|hand|[fgt]\d)L$/.test(n)).map(x => x[1])), ok = v => { let k = 0; for (let c = 0; c < 4; c++) if (on.has(ji.getComponent(v, c))) k += jw.getComponent(v, c); return k > .6; }, out = []; for (let i = 0; i < ix.length; i += 3) if (ok(ix[i]) && ok(ix[i + 1]) && ok(ix[i + 2])) out.push(ix[i], ix[i + 1], ix[i + 2]); for (const [k, a] of Object.entries(s.attributes)) g.setAttribute(k, a); g.setIndex(out); G.arm = g; }
+  if (KIDS.includes(who)) return packs[who] = { D, J, id, G };
   return packs[who] = { D, J, id, G, hair: hairGeo(who === 'maen'), hairT: strandTex(), eyeT: eyeTex(who === 'maen') };
 }
 function strandTex() { const c = document.createElement('canvas'); c.width = 128; c.height = 256; const g = c.getContext('2d'); for (let i = 0; i < 46; i++) { const x = 6 + (i * 37.7) % 116, w = 1 + (i * 7 % 3) * .8, l = 150 + (i * 53) % 106; g.strokeStyle = `rgba(${150 + i * 2},${150 + i * 2},${150 + i * 2},1)`; g.lineWidth = w; g.beginPath(); g.moveTo(x, -4); g.bezierCurveTo(x + 5 * S(i), l * .4, x - 6 * S(i * 2), l * .7, x + 7 * S(i * 3), l); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
@@ -39,6 +42,18 @@ const HAIRV = /* glsl */`{ float k=hk.x,L=hk.y,q=hk.z; vec3 n=normalize((hr-HC)/
   vec3 dir=mix(uG,n+uFl,uSwim); vec3 sd=cross(n+vec3(.03,.05,.02),dir+vec3(.01)); transformed=c+sd/max(length(sd),.05)*hk.w*(1.-k*.35); }`.replaceAll('HC', `vec3(${HC.x.toFixed(4)},${HC.y.toFixed(4)},${HC.z.toFixed(4)})`).replaceAll('HR', `vec3(${HR.x.toFixed(4)},${HR.y.toFixed(4)},${HR.z.toFixed(4)})`);
 const CLOTHV = 'float cw=cl*pow(clamp((1.03-position.y)/.8,0.,1.),1.4); transformed+=uLag*cw; transformed+=vec3(sin(uTime*1.9+position.y*8.+position.x*5.),0.,cos(uTime*1.6+position.y*7.))*.045*cw*uSwim;';
 
+// ---------- recorded motion
+const clips = {}; const clip = n => clips[n] ||= { ...CLIPS[n], q: new Int16Array(Uint8Array.from(atob(CLIPS[n].q), c => c.charCodeAt(0)).buffer) };
+const _a = Q(), _b = Q(), UPPER = /^(clav|arm|fore|hand)/, HEAD = /^(neck|head)/, LEG = /^(leg|shin|foot)/;
+/** mix a clip at u (0..1, wraps unless once) into the targets of a rig. w(bone) = share of the clip. Returns the height of the hips over the ankles' floor */
+function mix(r, name, u, w, once) {
+  const c = clip(name), f = once ? clamp(u, 0, .999) * (c.n - 1) : ((u % 1 + 1) % 1) * c.n, a = Math.floor(f) % c.n, b = once ? Math.min(c.n - 1, a + 1) : (a + 1) % c.n, t = f - Math.floor(f), B = BONES.length;
+  for (let i = 0; i < B; i++) { const k = w(BONES[i]); if (k <= 0) continue; _a.fromArray(c.q, (a * B + i) * 4).normalize(); _b.fromArray(c.q, (b * B + i) * 4).normalize(); r.T[r.id[BONES[i]]].slerp(_a.slerp(_b, t), k); }
+  return V(lerp(c.hip[a * 3], c.hip[b * 3], t), lerp(c.hip[a * 3 + 1], c.hip[b * 3 + 1], t), lerp(c.hip[a * 3 + 2], c.hip[b * 3 + 2], t));
+}
+/** set the hips so that the lower foot stands on the floor, neither over it nor in it */
+function plant(r) { for (const n of ['hips', 'legR', 'shinR', 'footR', 'legL', 'shinL', 'footL']) r.solve(r.id[n]); const F = ['footR', 'footL'].map(n => r.wp[r.id[n]].y - r.J[r.id[n]].r.y); r.hip.y -= Math.min(...F); r.torso(); }
+
 /** a posable copy of the skeleton */
 class Rig {
   constructor(P) { this.P = P; this.J = P.J; this.id = P.id; this.bones = P.J.map(j => { const b = new THREE.Bone(); b.position.copy(j.p < 0 ? j.r : _v.subVectors(j.r, P.J[j.p].r)); return b; }); P.J.forEach((j, i) => { if (j.p >= 0) this.bones[j.p].add(this.bones[i]); }); this.T = P.J.map(Q); this.rate = P.J.map(j => /^[fgt]\d/.test(j.n) ? 11 : /^(head|jaw)/.test(j.n) ? 9 : /^(leg|shin|foot)/.test(j.n) ? 16 : /^(arm|fore|hand)/.test(j.n) ? 9 : 7); this.hip = P.J[0].r.clone(); this.wq = P.J.map(Q); this.wp = P.J.map(() => V()); this.skel = new THREE.Skeleton(this.bones, P.J.map(j => new THREE.Matrix4().makeTranslation(-j.r.x, -j.r.y, -j.r.z))); }
@@ -53,6 +68,8 @@ class Rig {
     const pq = this.wq[J[A].p], q1 = frame(r1, a0, d1, ax, Q()), q2 = frame(r2, a0, d2, ax, Q()); this.T[A].copy(pq).invert().multiply(q1); this.T[B].copy(q1).invert().multiply(q2); this.solve(A); this.solve(B); this.solve(C);
   }
   fingers(s, sg, t, curl, claw, seed) { for (let i = 0; i < 4; i++) { const w = S(t * 1.7 + i * .8 + seed) * .16 + S(t * 4.1 + i * 1.9 + seed) * .06; this.e(`f${i}${s}`, 0, 0, -sg * (curl * .7 - claw * .35 + w)); this.e(`g${i}${s}`, 0, 0, -sg * (curl * 1.0 + claw * 1.05 + w * 1.3)); } this.e('t0' + s, .15 * claw, 0, -sg * (curl * .3)); this.e('t1' + s, 0, 0, -sg * (curl * .4 + claw * .5)); }
+  /** heel and toes stay on top of the floor: when a foot rolls over its toes the body rises with it */
+  tread() { const b = this.bones, h0 = b[0]; let low = 0; for (const s of ['R', 'L']) { _q.copy(h0.quaternion); _v.copy(h0.position); let i; for (const n of ['leg', 'shin', 'foot']) { i = this.id[n + s]; _v.add(_w.copy(b[i].position).applyQuaternion(_q)); _q.multiply(b[i].quaternion); } const h = this.J[i].r.y; for (const z of [2.05, -.55]) low = Math.min(low, _v.y + _w.set(0, -h, h * z).applyQuaternion(_q).y); } h0.position.y -= low; }
   /** let every joint fall into its target; k speeds everything up */
   settle(dt, k = 1) { for (let i = 0; i < this.bones.length; i++) this.bones[i].quaternion.slerp(this.T[i], 1 - Math.exp(-dt * this.rate[i] * k)); this.bones[0].position.lerp(this.hip, 1 - Math.exp(-dt * 11 * k)); }
 }
@@ -82,9 +99,11 @@ export class Ghost {
   show(mode, x, y, z, yaw = 0, pose = 'swim') { this.mode = mode; this.root.visible = true; this.pos.set(x, y, z); this.yaw = yaw; this.root.rotation.set(0, yaw, 0); this.vel = 0; this.jaw = null; this.fast = 1; this.lean = 0; this.att = 0; this.reach = 0; this.gaze = 1; this.scr = 0; this.p = pose; this.snap(); }
   off() { this.mode = 'off'; this.root.visible = false; }
   turn(yaw, k) { let e = yaw - this.yaw; e = Math.atan2(S(e), Math.cos(e)); this.yaw += e * Math.min(1, k); this.root.rotation.y = this.yaw; return Math.abs(e); }
+  /** the dead do not move evenly: they hang on a step, then take the lost time back at once */
+  hitch(dt) { if (this.alive) return 1; const h = this.hz ||= { t: 1.5, on: 0, owe: 0 }; if ((h.t -= dt) < 0) { if (h.on) { h.on = 0; h.t = .5 + Math.random() * (this.old ? 1.6 : 2.6); } else { h.on = 1; h.t = .07 + Math.random() * (this.old ? .30 : .20); } } if (h.on) { h.owe += dt * .92; return .08; } const back = Math.min(h.owe, dt * 1.9); h.owe -= back; return 1 + back / Math.max(dt, 1e-4); }
   /** on foot (or on all fours), feet at y */
   walk(tx, tz, speed, dt, y, pose = 'walk') {
-    const dx = tx - this.pos.x, dz = tz - this.pos.z, d = Math.hypot(dx, dz), old = this.old ? .45 + 1.1 * Math.pow(Math.max(0, S(this.ph * 2 + .8)), 1.5) * 1.35 : 1; let v = 0; if (d > .05) { this.turn(Math.atan2(dx, dz), dt * (pose === 'crawl' ? 7 : 5)); v = Math.min(d / Math.max(dt, .001), speed * old); this.pos.x += dx / d * v * dt; this.pos.z += dz / d * v * dt; }
+    const dx = tx - this.pos.x, dz = tz - this.pos.z, d = Math.hypot(dx, dz), old = this.old ? .45 + 1.1 * Math.pow(Math.max(0, S(this.ph * 2 + .8)), 1.5) * 1.35 : 1; let v = 0; if (d > .05) { this.turn(Math.atan2(dx, dz), dt * (pose === 'crawl' ? 7 : 5)); v = Math.min(d / Math.max(dt, .001), speed * old * (pose === 'run' ? 1 : this.hitch(dt))); this.pos.x += dx / d * v * dt; this.pos.z += dz / d * v * dt; }
     this.vel += (v - this.vel) * Math.min(1, dt * 10); this.pos.y += (y + 1.2 - this.pos.y) * Math.min(1, dt * 8); this.p = pose; return d < .2;
   }
   /** swim towards a point; true on arrival. Face up while she drifts; when she has found you (att) she rolls over and pulls herself along */
@@ -104,7 +123,7 @@ export class Ghost {
     this.prone += ((swim ? ss(.30, .65, this.att) : 0) - this.prone) * (f ? 1 : Math.min(1, dt * 2.2)); this.tx = lerp(this.tx || 0, swim ? -Math.PI / 2 + n(.6, 1) * .05 : 0, k); this.tz = lerp(this.tz || 0, p === 'hang' ? Math.PI : 0, f ? 1 : k); this.tilt.rotation.set(this.tx + (p === 'hang' ? S(t * 1.5) * .05 : 0), 0, this.tz + (p === 'hang' ? S(t * 1.1) * .09 : 0)); this.fig.position.y = -1.2; this.fig.rotation.set(0, this.prone * Math.PI + (swim ? n(.5, 2) * .14 + (this.bank || 0) * (1 - 2 * this.prone) : 0), 0);
     this.uSwim.value += ((swim ? 1 : 0) - this.uSwim.value) * (f ? 1 : Math.min(1, dt * 1.6));
     // now and then something in her neck gives way
-    const w = this.tw; if ((w.t -= dt) < 0) { if (w.on) { w.on = 0; w.x = w.y = w.z = 0; w.t = 1.2 + Math.random() * (old ? 2.2 : 4); } else { w.on = 1; w.t = .05 + Math.random() * .16; w.x = (Math.random() - .5) * .5; w.y = (Math.random() - .5) * .9; w.z = (Math.random() - .5) * 1.1; } }
+    const w = this.tw; if (this.alive) w.t = 9, w.on = w.x = w.y = w.z = 0; if ((w.t -= dt) < 0) { if (w.on) { w.on = 0; w.x = w.y = w.z = 0; w.t = 1.2 + Math.random() * (old ? 2.2 : 4); } else { w.on = 1; w.t = .05 + Math.random() * .16; w.x = (Math.random() - .5) * .5; w.y = (Math.random() - .5) * .9; w.z = (Math.random() - .5) * 1.1; } }
     // where she looks
     let ly = 0, lp = 0; this.fig.updateWorldMatrix(true, false); _v.copy(Ghost.look).applyMatrix4(_m.copy(this.fig.matrixWorld).invert()); const hh = this.rig.wp[this.P.id.head]; if (!f) _v.sub(hh); else _v.y -= 1.55; const far = _v.length(); if (p !== 'swim' || this.prone > .5) { ly = clamp(Math.atan2(_v.x, _v.z), -1.25, 1.25); lp = clamp(-Math.atan2(_v.y, Math.hypot(_v.x, _v.z)), -.7, .7); if (Math.abs(Math.atan2(_v.x, _v.z)) > 2.3) ly = 0; } ly *= this.gaze; lp *= this.gaze;
     let jaw = .06 + .05 * n(.8, 4) + re * .30, speedup = this.fast, curl = .38, claw = re * .8; const legs = (tr, tl, pole) => { r.ik('legR', 'shinR', 'footR', tr, pole ? pole(-1) : FW, V(0, 0, -1)); r.ik('legL', 'shinL', 'footL', tl, pole ? pole(1) : FW, V(0, 0, -1)); }, arms = (fn, pole) => { for (const [s, sg] of SIDES) { r.ik('arm' + s, 'fore' + s, 'hand' + s, fn(sg), pole ? pole(sg) : V(sg * .55, -.35, -1), FW); } }, feet = (lx = .12, y = 0) => { for (const [s] of SIDES) { const q = r.wq[r.id['shin' + s]]; r.T[r.id['foot' + s]].copy(q).invert().multiply(_q.setFromEuler(_e.set(y, 0, 0))); } };
@@ -132,9 +151,16 @@ export class Ghost {
       r.hip.set(n(.45, 1) * .022, (old ? .83 : .925) + S(t * 1.1) * .004, 0); r.e('hips', (old ? .30 : .03) + this.lean * .4, n(.3, 2) * .05, n(.45, 1) * .03); r.e('spine', (old ? .33 : .05) + this.lean * .4, n(.33, 3) * .05, -n(.45, 1) * .05); r.e('chest', (old ? .32 : .08) + S(t * 1.1) * .025, n(.4, 4) * .05, n(.5, 5) * .04); r.e('neck', (old ? -.42 : .10) + lp * .4 + w.x * .5, ly * .42, n(.4, 6) * .07 + w.z * .4); r.e('head', (old ? -.30 : .06) + lp * .6 + w.x * .5, ly * .58 + w.y, (old ? -.18 : .24) + n(.33, 7) * .14 + w.z * .7);
       r.torso(); legs(V(-.10, .08, -.03), V(.095, .08, .05)); feet(); arms(sg => { const s = r.wp[r.id['arm' + (sg < 0 ? 'R' : 'L')]]; return V(s.x + sg * (.05 + .015 * n(.6, sg)), s.y - (old && sg > 0 ? .34 : .485), s.z + .05 + .02 * n(.7, sg + 2) + (old ? .10 : 0)).lerp(V(sg * (.11 + .05 * n(1.1, sg + 7)), 1.40 + .07 * n(.9, sg + 3) - (old ? .25 : 0), .56 + .05 * n(1.3, sg)), re); });
     }
+    // recorded motion over the solved pose; the arms let go of it when she reaches, the head when she looks
+    { const free = 1 - re, arm = b => UPPER.test(b) ? free : 0; let q = null;
+      if (p === 'walk' && this.vel > .02) { const c = clip('zwalk'); this.zu = (this.zu || 0) + this.vel * dt / (c.v * c.d); const k = ss(.02, .25, this.vel); q = mix(r, 'zwalk', this.zu, b => k * (HEAD.test(b) ? .30 : UPPER.test(b) ? free * (old ? .70 : .9) : LEG.test(b) ? 1 : old ? .45 : .85)); }
+      else if (p === 'run') { const c = clip('jog'); this.zu = (this.zu || 0) + this.vel * dt / (c.v * c.d); q = mix(r, 'jog', this.zu, b => HEAD.test(b) ? 0 : UPPER.test(b) ? 0 : LEG.test(b) ? .9 : .5); }
+      else if (p === 'stand' || p === 'walk') { this.zt = (this.zt || 0) + dt * (this.hz?.on ? .1 : .55); if ((this.zs = (this.zs ?? 6) - dt) < -1.8 / .8) this.zs = 5 + Math.random() * 9; const s = this.zs < 0 && re < .1 && !this.lean ? ss(0, .3, -this.zs) * ss(-2.25, -1.8, this.zs) : 0; q = mix(r, 'zidle', this.zt, b => (HEAD.test(b) ? .25 : UPPER.test(b) ? free * .85 : old ? .5 : .75)); if (s > 0) mix(r, 'zscratch', -this.zs * .8 / 1.8, b => s * (HEAD.test(b) ? .5 : arm(b)), true); }
+      if (q) { r.hip.x = lerp(r.hip.x, q.x, .7); r.hip.z = lerp(r.hip.z, q.z + .12, .6); plant(r); } }
+    if (this.alive && !old && (p === 'stand' || p === 'walk')) for (const [b, x] of [['spine', .03], ['chest', -.04], ['neck', .02], ['head', -.03]]) r.T[r.id[b]].slerp(_q.setFromEuler(_e.set(x, 0, 0)), .85); // in the films she is still a living woman, and stands like one
     if (this.jaw !== null) jaw = this.jaw + (this.jaw > .3 ? S(t * 39) * .04 : 0); r.e('jaw', clamp(jaw, -.02, 1));
     for (const [s, sg] of SIDES) { if (!this.handSet) r.e('hand' + s, .06 * n(.9, sg + 11), 0, -sg * (.18 * (1 - re) - .45 * claw * (p === 'grab' ? .3 : 1) + .12 * n(1.1, sg + 12))); r.fingers(s, sg, t, curl, claw, sg * 3); } this.handSet = false;
-    if (f) { for (let i = 0; i < r.bones.length; i++) r.bones[i].quaternion.copy(r.T[i]); r.bones[0].position.copy(r.hip); } else r.settle(dt, speedup * (w.on ? 1.8 : 1));
+    if (f) { for (let i = 0; i < r.bones.length; i++) r.bones[i].quaternion.copy(r.T[i]); r.bones[0].position.copy(r.hip); } else r.settle(dt, speedup * (w.on ? 1.8 : 1)); if (p === 'walk' || p === 'run' || p === 'crawl') r.tread();
     // eyes on you, a little ahead of the head
     this.root.updateWorldMatrix(false, true); { const m = _m.copy(this.hb.matrixWorld).invert(); _v.copy(Ghost.look).applyMatrix4(m); const h0 = this.P.J[this.P.id.head].r; for (const e of this.eyes) { _w.copy(_v).sub(e.position); const a = clamp(Math.atan2(_w.x, _w.z), -.45, .45), b = clamp(-Math.atan2(_w.y, Math.abs(_w.z) + .001), -.32, .32), on = swim && this.prone < .5 ? .3 : 1; e.rotation.set(lerp(e.rotation.x, b * on + S(t * 27) * .01, f ? 1 : Math.min(1, dt * 16)), lerp(e.rotation.y, a * on, f ? 1 : Math.min(1, dt * 16)), 0, 'YXZ'); } }
     // hair and skirt follow late
@@ -142,4 +168,35 @@ export class Ghost {
     const spr = (x, v, drive, kk, c) => { const s = Math.min(dt, .033); v.addScaledVector(x, -kk * s).addScaledVector(drive, -kk * .085 * s).multiplyScalar(Math.exp(-c * s)); x.addScaledVector(v, s).clampLength(0, .30); }; spr(this.lg, this.lv, _y, 60, 6); this.uLag.value.copy(this.lg).applyQuaternion(_q); this.uFl.value.lerp(_z.copy(_y).multiplyScalar(-.55).add(_w.set(0, .12, 0)).clampLength(0, .9).applyQuaternion(_q), f ? 1 : Math.min(1, dt * 2)); _z.copy(this.rig.wp[this.P.id.chest]); this.rig.bones[this.P.id.chest].getWorldPosition(_z).add(_w.set(0, .055, 0)); this.hb.worldToLocal(_z); this.uC2.value.copy(_z).add(this.P.J[this.P.id.head].r);
     _y.subVectors(this.pos, this.bs).multiplyScalar(inv); this.bs.copy(this.pos); if (_y.lengthSq() > 64) _y.set(0, 0, 0); spr(this.sk, this.skv, _y, 45, 5); this.uLagB.value.copy(this.sk).applyQuaternion(this.fig.getWorldQuaternion(_q2).invert()); this.fresh = false;
   }
+}
+
+// ---------- the pupils: the same skeleton at a child's size, their faces and cropped hair part of the sculpt
+const TINTK = 0x9aa39d, kidMat = {}; const kidM = (who, part) => kidMat[who + part] ||= flood(new THREE.MeshStandardMaterial({ map: tex(`${who}_${part}_c`, true), normalMap: tex(`${who}_${part}_n`), color: TINTK, roughness: .55, envMapIntensity: 0 }), { stain: 0 });
+/** targets for one stance. o: { u, yaw, nod, tilt, arms: 'eyes' | 'mouth' | 'up' | 'hold' } */
+function stance(r, name, o = {}) {
+  const scale = r.J[0].r.y / .945, q = mix(r, name, o.u ?? 0, () => 1); r.hip.copy(q).multiplyScalar(scale); if (o.level === undefined) plant(r); else { r.hip.y = o.level; r.torso(); }
+  const E = (n, x, y, z) => r.T[r.id[n]].multiply(_q.setFromEuler(_e.set(x, y, z, 'YXZ'))); E('neck', (o.nod || 0) * .4, (o.yaw || 0) * .4, (o.tilt || 0) * .4); E('head', (o.nod || 0) * .6, (o.yaw || 0) * .6, (o.tilt || 0) * .6); r.torso();
+  if (o.arms) { const H = r.wp[r.id.head]; for (const [s, sg] of SIDES) { if (o.arms === 'up' && sg < 0) continue; const t = { eyes: V(sg * .045, H.y + .035, H.z + .125), mouth: V(sg * .02, H.y - .035, H.z + .135), up: V(sg * .20, H.y + .30, H.z + .10), hold: V(sg * .16, H.y - .10, H.z + .26) }[o.arms]; r.ik('arm' + s, 'fore' + s, 'hand' + s, t, V(sg * .9, -.6, -.1), FW); r.T[r.id['hand' + s]].setFromEuler(_e.set(0, 0, sg * (o.arms === 'hold' ? .1 : .5))); } }
+  for (const [s, sg] of SIDES) { for (let i = 0; i < 4; i++) { r.e(`f${i}${s}`, 0, 0, -sg * (o.arms === 'hold' ? .9 : .25)); r.e(`g${i}${s}`, 0, 0, -sg * (o.arms === 'hold' ? 1.1 : .35)); } }
+}
+const poseCache = {};
+/** a pupil frozen in a stance, as plain geometry: { head, body }, feet at y=0, facing +z */
+export function pupil(who, name, o = {}) {
+  const key = JSON.stringify([who, name, o]); if (poseCache[key]) return poseCache[key]; const P = pack(who), r = new Rig(P), out = {}; stance(r, name, o); r.bones.forEach((b, i) => b.quaternion.copy(r.T[i])); r.bones[0].position.copy(r.hip); r.bones[0].updateWorldMatrix(false, true); r.skel.update(); const M = r.skel.boneMatrices, m = new THREE.Matrix4(), n3 = new THREE.Matrix3();
+  const B = r.bones.map((_, i) => new THREE.Matrix4().fromArray(M, i * 16));
+  for (const [k, g] of Object.entries(P.G)) { if (k === 'arm') continue; const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, ji = g.attributes.skinIndex, jw = g.attributes.skinWeight, A = new Float32Array(p.count * 3), N = new Float32Array(p.count * 3), T = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) { const e = m.elements.fill(0); for (let c = 0; c < 4; c++) { const w = jw.getComponent(i, c); if (w) { const b = B[ji.getComponent(i, c)].elements; for (let j = 0; j < 16; j++) e[j] += b[j] * w; } } _v.fromBufferAttribute(p, i).applyMatrix4(m).toArray(A, i * 3); _w.fromBufferAttribute(n, i).applyMatrix3(n3.setFromMatrix4(m)).normalize().toArray(N, i * 3); T[i * 2] = uv.getX(i); T[i * 2 + 1] = uv.getY(i); }
+    const o2 = out[k] = new THREE.BufferGeometry(); o2.setAttribute('position', new THREE.BufferAttribute(A, 3)); o2.setAttribute('normal', new THREE.BufferAttribute(N, 3)); o2.setAttribute('uv', new THREE.BufferAttribute(T, 2)); o2.setIndex(new THREE.BufferAttribute(new Uint32Array(g.index.array), 1)); }
+  return poseCache[key] = out;
+}
+export const kidMats = () => ({ boy_head: kidM('boy', 'head'), boy_body: kidM('boy', 'body'), girl_head: kidM('girl', 'head'), girl_body: kidM('girl', 'body') });
+/** a pupil that moves */
+export class Pupil {
+  constructor(scene, who) { const P = pack(who), r = this.r = new Rig(P); this.who = who; this.root = new THREE.Group(); this.root.visible = false; this.root.add(r.bones[0]); for (const k of ['head', 'body']) { const m = new THREE.SkinnedMesh(P.G[k], kidM(who, k)); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.root.add(m); m.bind(r.skel, new THREE.Matrix4()); } scene.add(this.root); this.u = Math.random(); this.o = {}; this.name = 'idle'; this.pos = this.root.position; }
+  show(name, x, y, z, yaw = 0, o = {}) { this.root.visible = true; this.pos.set(x, y, z); this.root.rotation.y = yaw; this.pose(name, o); this.update(1); }
+  pose(name, o = {}) { this.name = name; this.o = o; }
+  off() { this.root.visible = false; }
+  /** run or walk to a point; true on arrival */
+  go(x, z, v, dt) { const dx = x - this.pos.x, dz = z - this.pos.z, d = Math.hypot(dx, dz), s = Math.min(d, v * dt), n = v > 1.6 ? 'jog' : 'walk'; if (d < .04) return true; this.name = n; this.pos.x += dx / d * s; this.pos.z += dz / d * s; let e = Math.atan2(dx, dz) - this.root.rotation.y; e = Math.atan2(S(e), Math.cos(e)); this.root.rotation.y += e * Math.min(1, dt * 9); const c = clip(n); this.u += s / (c.v * c.d * .65) - dt / c.d; return false; }
+  update(dt) { if (!this.root.visible) return; const c = clip(this.name), r = this.r; this.u += dt / c.d; stance(r, this.name, { ...this.o, u: this.u }); r.settle(dt, 1.6); if (this.o.level === undefined) r.tread(); }
 }
