@@ -1,6 +1,6 @@
-# น้ำขึ้น · Nam Khuen
+# เฮี้ยนใต้น้ำ · Hian Tai Nam
 
-[![บ้านไม้เก่ากลางน้ำหลากในคืนฝนตก / An old wooden house in the flood on a rainy night](web/share.jpg)](https://queyyz.github.io/namkhuen/)
+[![โลโก้เฮี้ยนใต้น้ำสีแดงเลือด หน้าบ้านไม้เก่ากลางน้ำหลาก / The blood-red Hian Tai Nam logo over an old wooden house in the flood](web/share.jpg)](https://queyyz.github.io/namkhuen/)
 
 **▶ [เล่นเลย / Play now](https://queyyz.github.io/namkhuen/)**
 
@@ -54,7 +54,7 @@ npx serve
 
 ## English
 
-A Thai first-person 3D horror game. Free to play in your browser, nothing to install.
+A Thai first-person 3D horror game. The title means "haunted under the water". Free to play in your browser, nothing to install.
 
 > Late in the rainy season of 1995, the whole district has been under water for nine days. You are Khem, a rescue volunteer rowing towards a signal light at the last house on the river bend. Then a voice under the water starts calling names.
 
@@ -100,5 +100,6 @@ Then open the address it prints.
 
 ## เครดิต / Credits
 - [three.js](https://threejs.org/) ([MIT](lib/three.LICENSE.txt))
-- ฟอนต์ / Fonts: [Sarabun](assets/font/sarabun-OFL.txt), [Charm](assets/font/charm-OFL.txt), [Srisakdi](assets/font/srisakdi-OFL.txt) (SIL Open Font License)
+- ฟอนต์ / Fonts: [Sarabun](assets/font/sarabun-OFL.txt), [Charm](assets/font/charm-OFL.txt) (SIL Open Font License)
+- โลโก้ดัดแปลงจากฟอนต์ / Logo drawn from the font [Srisakdi](https://fonts.google.com/specimen/Srisakdi) (SIL Open Font License)
 - เสียงพากย์เป็นเสียงสังเคราะห์ / Voices are synthesized
