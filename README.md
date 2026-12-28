@@ -2,9 +2,9 @@
 
 **ภาษาไทย** · [English](README.en.md)
 
-[![โลโก้เฮี้ยนใต้น้ำสีแดงเลือด หน้าบ้านไม้เก่ากลางน้ำหลาก](web/share.jpg)](https://queyyz.github.io/hian-tai-nam/)
+[![โลโก้เฮี้ยนใต้น้ำสีแดงเลือด หน้าบ้านไม้เก่ากลางน้ำหลาก](web/share.jpg)](https://queyyz.github.io/HianTaiNam/)
 
-**▶ [เล่นเลย](https://queyyz.github.io/hian-tai-nam/)**
+**▶ [เล่นเลย](https://queyyz.github.io/HianTaiNam/)**
 
 เกมผีไทย 3D มุมมองบุคคลที่หนึ่ง เล่นฟรีบนเบราว์เซอร์ ไม่ต้องติดตั้ง
 
@@ -39,8 +39,8 @@
 ต้องเปิดผ่านเว็บเซิร์ฟเวอร์ (ดับเบิลคลิก `index.html` ไม่ได้)
 
 ```
-git clone https://github.com/queyyz/hian-tai-nam.git
-cd hian-tai-nam
+git clone https://github.com/queyyz/HianTaiNam.git
+cd HianTaiNam
 npx serve
 ```
 

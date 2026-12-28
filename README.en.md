@@ -2,9 +2,9 @@
 
 [ภาษาไทย](README.md) · **English**
 
-[![The blood-red game logo over an old wooden house in the flood](web/share.jpg)](https://queyyz.github.io/hian-tai-nam/)
+[![The blood-red game logo over an old wooden house in the flood](web/share.jpg)](https://queyyz.github.io/HianTaiNam/)
 
-**▶ [Play now](https://queyyz.github.io/hian-tai-nam/)**
+**▶ [Play now](https://queyyz.github.io/HianTaiNam/)**
 
 A Thai first-person 3D horror game. The title means "haunted under the water". Free to play in your browser, nothing to install.
 
@@ -41,8 +41,8 @@ Jump scares, sudden loud sounds, flashing lights, and themes of drowning and the
 It needs a web server (double-clicking `index.html` will not work).
 
 ```
-git clone https://github.com/queyyz/hian-tai-nam.git
-cd hian-tai-nam
+git clone https://github.com/queyyz/HianTaiNam.git
+cd HianTaiNam
 npx serve
 ```
 
