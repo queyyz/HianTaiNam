@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { Film, TIERS, U, coarse, tex } from './gfx.js';
+import { Film, TIERS, U, coarse, tex, roofs } from './gfx.js';
 import { Water } from './water.js';
 import { Weather } from './kit.js';
 import { Ghost } from './ghost.js';
 import { Sound } from './audio.js';
+import { makeScares } from './scares.js';
 import { LINES, WHO } from './script.js';
 import { chapter1 } from './ch1.js';
 import { chapter2 } from './ch2.js';
@@ -22,7 +23,7 @@ if (coarse) document.body.classList.add('touch');
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NoToneMapping; renderer.info.autoReset = true;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, .06, 70); cam.rotation.order = 'YXZ'; scene.add(cam); scene.background = new THREE.Color(.004, .006, .008); scene.fog = new THREE.FogExp2(new THREE.Color(.006, .009, .012), .045);
-const film = new Film(renderer, opt.q), snd = new Sound(); let world, water, ghost, yai, weather, L;
+const film = new Film(renderer, opt.q), snd = new Sound(); let world, water, ghost, yai, cast = [], S, weather, L; // cast: Nuan, Maen, and their two doubles
 const torch = new THREE.SpotLight(0xfff0d4, 62, 26, .60, .55, 1.55); torch.castShadow = true; torch.shadow.bias = -.0009; torch.shadow.normalBias = .02; torch.shadow.camera.near = .15; torch.shadow.mapSize.setScalar(TIERS[opt.q].shadow); scene.add(torch, torch.target);
 const bounce = new THREE.PointLight(0xffe2b8, 0, 6, 1.6); scene.add(bounce);
 // the same few lights serve every chapter, so changing chapter never recompiles the materials
@@ -47,17 +48,18 @@ function runLines() {
 }
 function hush() { const cut = [talk, ...G.lines]; G.lines.length = 0; talk = null; for (const l of cut) l?.res(false); try { snd.now?.stop(); } catch { } $('sub').className = ''; subT = 0; }
 // ---------- goals
-function goal() { const g = L.goals[G.phase]; $('goal').textContent = g ? L.goalText?.(g[0]) ?? g[0] : ''; $('goal').style.opacity = 1; G.goalT = G.t; G.hinted = false; }
+const goalOf = () => L.goalNow?.(G.phase) ?? L.goals[G.phase];
+function goal() { const g = goalOf(); $('goal').textContent = g ? g[0] : ''; $('goal').style.opacity = 1; G.goalT = G.t; G.hinted = false; }
 // ---------- chapters and phases. A phase can be entered live or restored from a save.
 const chapterOf = n => n < 10 || n === 30 ? 1 : n < 20 ? 2 : 3; let chapters;
 function load(id) {
-  if (L?.id === id) return; world?.dispose(); L?.unload?.(); L = chapters[id]; world = L.build(); U.uRoof.value.set(...L.roof); U.uMurk.value = L.murk ?? 1.35; for (const k of ['a', 'b', 'c']) rig[k].intensity = 0; ghost.off(); yai.off(); water.set(water.level);
+  if (L?.id === id) return; world?.dispose(); L?.unload?.(); L = chapters[id]; world = L.build(); roofs(L.roof); U.uMurk.value = L.murk ?? 1.35; for (const k of ['a', 'b', 'c']) rig[k].intensity = 0; for (const g of cast) g.off(); S?.reset(); water.set(water.level);
 }
 function keep() { if (SPAWNS[G.phase]) save.set({ phase: G.phase, answered: G.answered, bag: { ...G.bag } }); }
 function setPhase(n, restore) {
   load(chapterOf(n)); G.phase = n; keep(); L.phase?.(n);
   if (restore) {
-    ghost.off(); yai.off(); G.alert = 0; G.wp = null; G.hole = G.cut = G.shake = 0; P.air = 1; P.sunk = false; G.bub = 0; L.restore(n);
+    for (const g of cast) { g.off(); g.m = null; } S.reset(); G.dark = 0; G.alert = 0; G.wp = null; G.hole = G.cut = G.shake = G.face = 0; G.hs = null; P.air = 1; P.sunk = false; G.bub = 0; L.restore(n);
     const s = SPAWNS[n]; P.pos.set(s[0], 2, s[1]); P.yaw = s[2]; P.pitch = 0; const y = s[3] ?? 9; ground(y); P.y = P.pos.y = P.eyeY = P.surf ?? 0; P.vy = P.sx = P.sz = P.speed = 0; P.depth = Math.max(0, U.uWater.value - P.y); P.on = true;
     for (const k of Object.keys(G.ev)) { const m = /^p(\d+)/.exec(k); if (m && +m[1] >= n) delete G.ev[k]; }
     L.restored?.(n);
@@ -74,12 +76,21 @@ function dawn(k) { const c = (a, b) => a + (b - a) * k; scene.background.setRGB(
 function ground(from) { // highest standable surface within a step of the feet
   let best = null, tag = null; const { x, z } = P.pos; for (const f of world.floors) { if (x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1) continue; const y = f.ramp ? f.ramp(z, x) : f.y; if (y <= from + .60 && (best === null || y > best)) { best = y; tag = f.tag; } } P.surf = best; P.tag = tag; return best;
 }
-function push(p, r, y0, y1, skipLow) { for (let k = 0; k < 2; k++) for (const c of world.cols) { if (!c.on || c.y1 <= y0 || c.y0 >= y1 || (skipLow && c.y1 < 1.2)) continue; const nx = clamp(p.x, c.x0, c.x1), nz = clamp(p.z, c.z0, c.z1), dx = p.x - nx, dz = p.z - nz, d = dx * dx + dz * dz; if (d >= r * r) continue; if (d > 1e-9) { const l = Math.sqrt(d); p.x = nx + dx / l * r; p.z = nz + dz / l * r; } else { const e = [p.x - c.x0 + r, c.x1 - p.x + r, p.z - c.z0 + r, c.z1 - p.z + r], m = Math.min(...e); m === e[0] ? p.x = c.x0 - r : m === e[1] ? p.x = c.x1 + r : m === e[2] ? p.z = c.z0 - r : p.z = c.z1 + r; } } }
-function clear(a, b, ignore) { for (let i = 1; i < 12; i++) { const t = i / 12, x = lerp(a.x, b.x, t), y = lerp(a.y, b.y, t), z = lerp(a.z, b.z, t); for (const s of L.slabs || []) if ((a.y > s[4]) !== (b.y > s[4] - .05) && Math.abs(y - s[4]) < .1 && x > s[0] && x < s[1] && z > s[2] && z < s[3]) return false; for (const c of world.cols) if (c.on && c !== ignore && c.y1 - c.y0 > 1.5 && x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y > c.y0 && y < c.y1) return false; } return true; }
+function push(p, r, y0, y1, skipLow) { for (let k = 0; k < 2; k++) for (const c of world.cols) { if (!c.on || c.y1 + (c.rail ? 1.2 : 0) <= y0 || c.y0 >= y1 || (skipLow && c.y1 < 1.2)) continue; const nx = clamp(p.x, c.x0, c.x1), nz = clamp(p.z, c.z0, c.z1), dx = p.x - nx, dz = p.z - nz, d = dx * dx + dz * dz; if (d >= r * r) continue; if (d > 1e-9) { const l = Math.sqrt(d); p.x = nx + dx / l * r; p.z = nz + dz / l * r; } else { const e = [p.x - c.x0 + r, c.x1 - p.x + r, p.z - c.z0 + r, c.z1 - p.z + r], m = Math.min(...e); m === e[0] ? p.x = c.x0 - r : m === e[1] ? p.x = c.x1 + r : m === e[2] ? p.z = c.z0 - r : p.z = c.z1 + r; } } }
+/** nothing solid on the straight line from a to b. soft: how deep b itself may sit inside something (an item in a cabinet) */
+function clear(a, b, ignore, soft = .12) {
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len = Math.hypot(dx, dy, dz) || 1e-6;
+  for (const s of L.slabs || []) if ((a.y > s[4]) !== (b.y > s[4] - .05)) { const t = clamp((s[4] - a.y) / (dy || 1e-6), 0, 1), x = a.x + dx * t, z = a.z + dz * t; if (x > s[0] && x < s[1] && z > s[2] && z < s[3]) return false; }
+  for (const c of world.cols) {
+    if (!c.on || c === ignore || c.y1 - c.y0 <= 1.5) continue; let t0 = 0, t1 = 1, ok = true;
+    for (const [p, d, lo, hi] of [[a.x, dx, c.x0, c.x1], [a.y, dy, c.y0, c.y1], [a.z, dz, c.z0, c.z1]]) { if (Math.abs(d) < 1e-7) { if (p <= lo || p >= hi) { ok = false; break; } continue; } let u = (lo - p) / d, v = (hi - p) / d; if (u > v) [u, v] = [v, u]; if (u > t0) t0 = u; if (v < t1) t1 = v; if (t0 >= t1) { ok = false; break; } }
+    if (ok && !(t1 >= 1 && (1 - t0) * len < soft)) return false;
+  } return true;
+}
 
 // ---------- things to use: each chapter lists its own
 function pick() {
-  let best = null, bs = .80; const e = cam.position, f = V(0, 0, -1).applyQuaternion(cam.quaternion), d = V(0, 0, 0); for (const t of L.things) { if (t.when && !t.when()) continue; d.subVectors(t.p, e); const l = d.length(); if (l > t.r + .25) continue; const s = d.normalize().dot(f) + (l < .7 ? .1 : 0); if (s > bs && clear(e, t.p.clone().addScaledVector(d, -.22))) { bs = s; best = t; } } return best;
+  let best = null, bs = .80; const e = cam.position, f = V(0, 0, -1).applyQuaternion(cam.quaternion), d = V(0, 0, 0); for (const t of L.things) { if (t.when && !t.when()) continue; d.subVectors(t.p, e); const l = d.length(); if (l > t.r + .25) continue; const s = d.normalize().dot(f) + (l < .7 ? .1 : 0); if (s > bs && clear(e, t.p, null, t.deep || .45)) { bs = s; best = t; } } return best;
 }
 
 // ---------- a question with two answers and a clock
@@ -89,8 +100,8 @@ function choice(done, o = {}) {
 function answer(a) { const k = G.ask; if (!k) return; choice(null); k.done(a); }
 function die(why, who = ghost) {
   if (G.dead) return; G.dead = true; G.fails++; G.busy = true; G.timers.length = 0; hush(); choice(null); G.fear = 1; const f = V(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); G.dieT = 0; P.pitch = 0; if (who !== ghost) ghost.off();
-  const w = Math.max(U.uWater.value, P.y + .1), sunk = cam.position.y < U.uWater.value; who.show('grab', cam.position.x + f.x * .62, w - 1.1, cam.position.z + f.z * .62, Math.atan2(-f.x, -f.z), 'stand'); who.reach = 1; snd.play('scream', { v: 1, rev: .5 }); snd.play('sting', { v: .8 }); snd.steps('wade', { v: 1 });
-  $('deadTip').textContent = why; G.cine = dt => { G.dieT += dt; const t = G.dieT, eye = cam.position.y; who.pos.y = lerp(w - 1.1, eye - .40, clamp(t * 5, 0, 1)); who.reach = 1; who.pose('stand', 1); film.f.red.value = clamp((t - .5) * .5, 0, .35); if (t > .75) { const d = sunk ? .35 : 2.6; cam.position.y -= dt * d; who.pos.y -= dt * d; if (cam.position.y < U.uWater.value) film.f.under.value = 1; } if (t > 1.5) film.f.fade.value = clamp(1 - (t - 1.5) * 1.3, 0, 1); if (t > 2.5) { G.cine = null; G.play = false; who.off(); unlock(); show('dead'); } };
+  const w = Math.max(U.uWater.value, P.y + .1), sunk = cam.position.y < U.uWater.value; S.reset(); if (who !== yai) yai.off(); who.show('grab', cam.position.x + f.x * .9, w - 1.1, cam.position.z + f.z * .9, Math.atan2(-f.x, -f.z), 'grab'); snd.play('shriek' + (who.old ? 1 : 0), { v: 1, rev: .5 }); snd.play('stab', { v: .9 }); snd.play('sting', { v: .7 }); snd.steps('wade', { v: 1 });
+  $('deadTip').textContent = why; G.cine = dt => { G.dieT += dt; const t = G.dieT; S.stick(who, lerp(.95, .37, clamp(t * 4.5, 0, 1)) - .03 * Math.sin(t * 9), Math.min(1, .25 + t * 4)); film.f.red.value = clamp((t - .5) * .5, 0, .35); if (t > .75) { const d = sunk ? .35 : 2.6; cam.position.y -= dt * d; cam.updateMatrixWorld(); if (cam.position.y < U.uWater.value) film.f.under.value = 1; } if (t > 1.5) film.f.fade.value = clamp(1 - (t - 1.5) * 1.3, 0, 1); if (t > 2.5) { G.cine = null; G.play = false; who.off(); unlock(); show('dead'); } };
 }
 // ---------- her mind. A chapter gives nav: { room(p), doors: [{a,b,x,z,nx,nz}], wander: {room: [[x,z]...]} }; nx,nz points from a to b
 function route(from, to) {
@@ -98,17 +109,43 @@ function route(from, to) {
   while (q.length && !(b in seen)) { const r = q.shift(); for (const d of doors) { const n = d.a === r ? d.b : d.b === r ? d.a : null; if (n && !(n in seen)) { seen[n] = [r, d]; q.push(n); } } } if (!(b in seen)) return to;
   let r = b; while (seen[r][0] !== a) r = seen[r][0]; const d = seen[r][1], s = d.a === a ? 1 : -1, near = Math.abs((from.x - d.x) * d.nz) + Math.abs((from.z - d.z) * d.nx) < .3; return near ? V(d.x + d.nx * .5 * s, 0, d.z + d.nz * .5 * s) : V(d.x - d.nx * .35 * s, 0, d.z - d.nz * .35 * s);
 }
-function wander() { if (!G.wp || Math.hypot(G.wp.x - ghost.pos.x, G.wp.z - ghost.pos.z) < .5) { const ks = L.nav.odds || Object.keys(L.nav.wander), r = L.nav.wander[ks[Math.random() * ks.length | 0]], p = r[Math.random() * r.length | 0]; G.wp = V(p[0], 0, p[1]); } return G.wp; }
+function wander() { if (!G.wp || G.t > G.wpT || Math.hypot(G.wp.x - ghost.pos.x, G.wp.z - ghost.pos.z) < .5) { G.wpT = G.t + 14; const ks = L.nav.odds || Object.keys(L.nav.wander), r = L.nav.wander[ks[Math.random() * ks.length | 0]], p = r[Math.random() * r.length | 0]; G.wp = V(p[0], 0, p[1]); } return G.wp; }
 /** nothing solid between her and you */
 const reachable = p => clear(V(P.pos.x, P.y + 1, P.pos.z), V(p.x, P.y + 1, p.z));
 /** she follows waves: walk in water and she comes, stand on something dry and she forgets */
 function hunt(dt, o = {}) {
   const ease = Math.max(.5, .86 - .14 * G.fails); // she tires a little each time she wins
   const wet = P.depth > .1, d = Math.hypot(P.pos.x - ghost.pos.x, P.pos.z - ghost.pos.z), loud = wet && P.speed > .35;
-  if (loud) { G.noise.copy(P.pos); G.alert = Math.min(1, G.alert + dt * ease * (P.speed > 1.5 ? 1.0 : .5) * (d < 5 ? 1.3 : d < 9 ? .8 : .35) * (o.deaf ? L.nav.room(P.pos) === L.nav.room(ghost.pos) ? o.deaf : 0 : 1)); } else if (wet && d < 2.2) { G.alert = Math.min(1, G.alert + dt * .22); G.noise.copy(P.pos); } else G.alert = Math.max(0, G.alert - dt * .30);
-  const t = route(ghost.pos, G.alert > (o.deaf ? .5 : .12) ? G.noise : o.to || wander());
-  ghost.reach = clamp(1.6 - d, 0, 1); ghost.swim(t.x, t.z, lerp(o.slow ?? .58, o.top ?? (G.answered ? 1.85 : 1.6), G.alert) * ease, dt, .17, water); push(ghost.pos, .26, .1, .5);
-  G.fear = Math.max(G.fear, clamp(1.15 - d / 5, 0, 1) * (.5 + .5 * G.alert)); if (wet && d < .80 && L.canCatch() && reachable(ghost.pos)) die(L.tip(P));
+  if (loud) { G.noise.copy(P.pos); G.alert = Math.min(1, G.alert + dt * ease * (o.ear ?? 1) * (P.speed > 1.5 ? 1.0 : o.soft ?? .5) * (d < 5 ? 1.3 : d < 9 ? .8 : .35) * (o.deaf ? L.nav.room(P.pos) === L.nav.room(ghost.pos) ? o.deaf : 0 : 1)); } else if (wet && d < 2.2) { G.alert = Math.min(1, G.alert + dt * .22); G.noise.copy(P.pos); } else G.alert = Math.max(0, G.alert - dt * .30);
+  const t = V(0, 0, 0).copy(route(ghost.pos, G.alert > (o.deaf ? .5 : .12) ? G.noise : o.to || wander())), x0 = ghost.pos.x, z0 = ghost.pos.z, h = G.hs ||= { slow: 0, side: 0, dir: 1 }; if (h.side > 0) { h.side -= dt; const a = Math.atan2(t.x - x0, t.z - z0) + h.dir * 1.4; t.x = x0 + Math.sin(a) * 2; t.z = z0 + Math.cos(a) * 2; }
+  ghost.reach = clamp(1.6 - d, 0, 1); ghost.att = G.alert; ghost.swim(t.x, t.z, lerp(o.slow ?? .58, o.top ?? (G.answered ? 1.85 : 1.6), G.alert) * ease, dt, .17, water); push(ghost.pos, .26, .1, .5); { const far = Math.hypot(t.x - x0, t.z - z0) > .6, went = Math.hypot(ghost.pos.x - x0, ghost.pos.z - z0); h.slow = far && went < .12 * dt ? h.slow + dt : Math.max(0, h.slow - dt); if (h.slow > .8) { h.slow = 0; h.side = .9 + Math.random() * .7; h.dir = -h.dir; } } // caught on furniture: go round it
+  G.fear = Math.max(G.fear, clamp(1.15 - d / 5, 0, 1) * (.5 + .5 * G.alert)); if (wet && d < .80 && !S.covers() && L.canCatch() && reachable(ghost.pos)) die(L.tip(P));
+}
+/** the floor somebody else would stand on there */
+function floorY(x, z, ref) { let b = null; for (const f of world.floors) { if (f.tag === 'isle' || f.tag === 'mud' || x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1) continue; const y = f.ramp ? f.ramp(z, x) : f.y; if (y <= ref + .8 && y > ref - 2.6 && (b === null || y > b)) b = y; } return b; }
+/** the torch fails for a moment; whoever stood there is gone when it comes back */
+function blink(s) { G.dark = Math.max(G.dark || 0, s); }
+/** is your light on that body? */
+function lit(who, far = 9, cone = .91) { if (P.lamp < .5) return false; const d = V(who.pos.x, who.pos.y + .05, who.pos.z).sub(cam.position), l = d.length(); return l < far && d.normalize().dot(V(0, 0, -1).applyQuaternion(cam.quaternion)) > cone && clear(cam.position, V(who.pos.x, who.pos.y + .1, who.pos.z)); }
+/** walk a body through the rooms towards a point, stepping aside when furniture is in the way */
+function stalkTo(who, m, to, v, dt, pose) {
+  const t = route(who.pos, to), x0 = who.pos.x, z0 = who.pos.z, y = floorY(x0, z0, who.pos.y - 1.2) ?? who.pos.y - 1.2; let tx = t.x, tz = t.z; if (m.side > 0) { m.side -= dt; const a = Math.atan2(tx - x0, tz - z0) + m.dir * 1.35; tx = x0 + Math.sin(a) * 2; tz = z0 + Math.cos(a) * 2; }
+  who.walk(tx, tz, v, dt, y, pose); push(who.pos, .24, y + .25, y + 1.6); const went = Math.hypot(who.pos.x - x0, who.pos.z - z0); m.slow = went < v * dt * .3 && v > .2 ? (m.slow || 0) + dt : Math.max(0, (m.slow || 0) - dt); if (m.slow > .45) { m.slow = 0; m.side = .7 + Math.random() * .5; m.dir = m.dir === 1 ? -1 : 1; }
+  if ((m.st = (m.st || 0) - v * dt) < 0) { m.st = .55; snd.steps(U.uWater.value > y + .03 ? 'wade' : 'step', { v: .55, rate: .8, at: [who.pos.x, y + .1, who.pos.z] }); if (Math.random() < .3) snd.steps('creak', { v: .3, at: [who.pos.x, y, who.pos.z] }); }
+}
+/** the old woman comes for you wherever you stand, dry or wet, but she cannot bear the light for long */
+function creep(dt, who, o = {}) {
+  const m = who.m ||= { lit: 0, gone: 0 }, d = Math.hypot(who.pos.x - P.pos.x, who.pos.z - P.pos.z);
+  if (!who.root.visible && !(m.gone > 0)) m.gone = 4; // never hunts unseen
+  if (m.gone > 0) {
+    m.gone -= dt; if (who.root.visible) { m.run += dt; const a = Math.atan2(who.pos.x - P.pos.x, who.pos.z - P.pos.z); who.walk(who.pos.x + Math.sin(a) * 3, who.pos.z + Math.cos(a) * 3, 4.6, dt, floorY(who.pos.x, who.pos.z, who.pos.y - 1.2) ?? who.pos.y - 1.2, 'crawl'); push(who.pos, .24, who.pos.y - .9, who.pos.y + .3); if (m.run > .8) { blink(.14); who.root.visible = false; } }
+    if (m.gone <= 0) { const all = Object.values(L.nav.creep || L.nav.wander).flat().map(p => V(p[0], 0, p[1])).filter(p => { const l = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); return l > 4.5 && l < 13 && (!o.zone || o.zone(p)) && !clear(cam.position, V(p.x, P.y + 1.3, p.z)); }); if (!all.length) { m.gone = 2; return; } const p = all[Math.random() * all.length | 0], y = floorY(p.x, p.z, P.y) ?? P.y; who.show('creep', p.x, y + 1.2, p.z, Math.atan2(P.pos.x - p.x, P.pos.z - p.z), 'stand'); m.lit = 0; snd.play('bone', { v: .6, at: [p.x, y + 1, p.z] }); } return;
+  }
+  if (m.wait > 0) { m.wait -= dt; who.turn(Math.atan2(P.pos.x - who.pos.x, P.pos.z - who.pos.z), .1); who.jaw = .7; if (!lit(who, 8.5)) return; m.wait = 0; } // she looks at you first
+  const on = lit(who, 8.5), need = o.need ?? 1.25; m.lit = Math.max(0, m.lit + (on ? dt : -dt * .4)); if (on && once('creepTip')) think('แกกลัวแสง ส่องค้างไว้แล้วแกจะหนี', 3.5);
+  if (m.lit > need) { m.gone = o.gap || 17; m.run = 0; m.lit = 0; snd.play('shriek1', { v: .8, at: [who.pos.x, who.pos.y, who.pos.z] }); G.fear = Math.max(G.fear, .7); if (!talk && once('y17')) say('y17', [who.pos.x, 1.3, who.pos.z]); return; }
+  if (on) { who.pose('stand'); who.reach = 1; who.vel = 0; who.jaw = .3 + m.lit * .5; who.fast = 3; } else { who.jaw = null; who.fast = 1; who.reach = clamp(1.9 - d * .8, 0, 1); const away = V(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)).dot(V(who.pos.x - P.pos.x, 0, who.pos.z - P.pos.z).normalize()) < 0; stalkTo(who, m, P.pos, (o.speed ?? .95) * (away ? 1.35 : 1) * Math.max(.6, .95 - .11 * G.fails), dt, d < 2.4 ? 'run' : 'walk'); }
+  G.fear = Math.max(G.fear, clamp(1.15 - d / 5.5, 0, 1) * (on ? .7 : 1)); if (d < .78 && !on && !S.covers() && Math.abs(who.pos.y - 1.2 - P.y) < .9 && reachable(who.pos)) die('นางแม้นกลัวแสง ส่องไฟฉายที่ตัวแกค้างไว้ราวหนึ่งวินาที แกจะร้องแล้วหนีไปพักใหญ่', who);
 }
 let fl = 0, nextFl = 9; function flash(v) { fl = opt.calm ? v * .22 : v; }
 // ---------- moving about
@@ -120,7 +157,7 @@ function move(dt) {
   const f = P.surf ?? P.y; if (P.y > f + .02) { P.vy = Math.max(-5, P.vy - 12 * dt); P.y = Math.max(f, P.y + P.vy * dt); if (P.y === f && P.vy < -1.5) { snd.steps(P.depth > .06 ? 'wade' : 'step', { v: .8 }); } } else { P.vy = 0; P.y += (f - P.y) * Math.min(1, dt * 9); }
   P.step += dist; P.bob += dist * 4.4; if (P.step > (run ? 1.05 : .78)) { P.step = 0; const wet = P.depth > .05; snd.steps(wet ? 'wade' : 'step', { v: (wet ? .38 : .42) * (run ? 1.4 : 1), rev: .2, lp: P.sunk ? 500 : 0 }); if (wet) water.ripple(P.pos.x, P.pos.z, run ? .8 : .45); else if (!L.stone?.(P.pos) && Math.random() < .16) snd.steps('creak', { v: .16, rate: .8 + Math.random() * .5 }); }
   P.eyeY = (P.eyeY ?? P.y) + (P.y - (P.eyeY ?? P.y)) * Math.min(1, dt * 11); const b = Math.min(1, P.speed / 2); cam.position.set(P.pos.x + Math.cos(P.bob * .5) * .012 * b, P.eyeY + P.eye + Math.sin(P.bob) * .022 * b, P.pos.z);
-  if (G.shake > 0) { G.shake -= dt * .35; cam.position.x += Math.sin(G.t * 47) * .008 * G.shake; cam.position.y += Math.sin(G.t * 39) * .010 * G.shake; }
+  if (G.shake > 0) { G.shake -= dt * .35; const k = Math.max(0, G.shake) * (opt.calm ? .2 : 1); cam.position.x += Math.sin(G.t * 47) * .008 * k; cam.position.y += Math.sin(G.t * 39) * .010 * k; }
   if (L.dive) breathe(dt);
 }
 function breathe(dt) { // under water there is one breath
@@ -130,9 +167,9 @@ function breathe(dt) { // under water there is one breath
 const tmp = V(0, 0, 0), tq = new THREE.Quaternion();
 function lights(dt) {
   const t = U.uTime.value; tq.copy(cam.quaternion); torch.lag ||= tq.clone(); torch.lag.slerp(tq, 1 - Math.exp(-dt * 13)); const f = tmp.set(0, 0, -1).applyQuaternion(torch.lag); torch.position.copy(cam.position).add(V(.20, -.17, .02).applyQuaternion(cam.quaternion)); torch.target.position.copy(torch.position).addScaledVector(f, 5);
-  P.lamp += ((P.on ? 1 : 0) - P.lamp) * Math.min(1, dt * 20); const nerv = G.fear > .55 && !opt.calm ? (Math.sin(t * 41) + Math.sin(t * 17.3) > 1.15 ? .35 : 1) : 1, I = P.lamp * nerv; { let r = 6; for (let i = 1; i < 14; i++) { const l = i * .42, x = cam.position.x + f.x * l, y = cam.position.y + f.y * l, z = cam.position.z + f.z * l; if (y < Math.max(P.surf ?? -9, -9) || world.cols.some(c => c.on && x > c.x0 - .05 && x < c.x1 + .05 && z > c.z0 - .05 && z < c.z1 + .05 && y > c.y0 && y < c.y1)) { r = l; break; } } P.near = (P.near ?? 3) + (r - (P.near ?? 3)) * Math.min(1, dt * 5); } for (const g of [ghost, yai]) if (g.root.visible) { const d = Math.hypot(g.pos.x - cam.position.x, g.pos.z - cam.position.z); if (d < 1.6 && g.mode !== 'hunt') P.near = Math.min(P.near, .8); } const near = lerp(.10, 1, clamp((P.near - .45) / 3.4, 0, 1)); torch.intensity = 78 * I * near; U.uTI.value = I; U.uTP.value.copy(torch.position); U.uTD.value.copy(f);
-  bounce.position.copy(cam.position).addScaledVector(f, 1.5); bounce.intensity = (.35 + .3 * near) * I; const fk = .82 + .12 * Math.sin(t * 9.1) * Math.sin(t * 5.3) + .06 * Math.sin(t * 23); L.light(rig, t, fk, dt);
-  if ((nextFl -= dt) < 0 && !rig.dawn) { nextFl = 14 + Math.random() * 22; flash(.5 + Math.random() * .5); snd.play('thunder', { v: .25 + Math.random() * .3, delay: .7 + Math.random() * 1.8, rate: .8 + Math.random() * .3 }); } fl = Math.max(0, fl - dt * (fl > .4 ? 2.6 : .9)); const F = fl * (opt.calm ? 1 : .55 + .45 * Math.sign(Math.sin(t * 34))), D = rig.dawn || 0; U.uFlash.value = F + D * .55; const out = L.outside(cam.position) || (G.cine && !G.dead); rig.hemi.intensity = .22 + F * (out ? 2.2 : .5) + D * 1.5; rig.moon.intensity = .14 + F * (out ? 5 : .6) + D * 2.2;
+  G.dark = Math.max(0, (G.dark || 0) - dt); P.lamp += ((P.on ? G.dark ? opt.calm ? .55 : 0 : 1 : 0) - P.lamp) * Math.min(1, dt * (opt.calm ? 7 : G.dark ? 60 : 24)); const nerv = G.fear > .55 && !opt.calm ? (Math.sin(t * 41) + Math.sin(t * 17.3) > 1.15 ? .35 : 1) : 1, I = P.lamp * nerv; { let r = 6; for (let i = 1; i < 14; i++) { const l = i * .42, x = cam.position.x + f.x * l, y = cam.position.y + f.y * l, z = cam.position.z + f.z * l; if (y < Math.max(P.surf ?? -9, -9) || world.cols.some(c => c.on && x > c.x0 - .05 && x < c.x1 + .05 && z > c.z0 - .05 && z < c.z1 + .05 && y > c.y0 && y < c.y1)) { r = l; break; } } P.near = (P.near ?? 3) + (r - (P.near ?? 3)) * Math.min(1, dt * 5); } for (const g of cast) if (g.root.visible) { const d = Math.hypot(g.pos.x - cam.position.x, g.pos.z - cam.position.z); if (d < 1.6 && g.mode !== 'hunt') P.near = Math.min(P.near, .8); } const near = lerp(.10, 1, clamp((P.near - .45) / 3.4, 0, 1)); torch.intensity = 78 * I * near; U.uTI.value = I; U.uTP.value.copy(torch.position); U.uTD.value.copy(f);
+  bounce.position.copy(cam.position).addScaledVector(f, 1.5); bounce.intensity = (.35 + .3 * near) * I; bounce.distance = 6; if (G.face > 0) { G.face -= dt; torch.intensity *= .10; bounce.position.copy(cam.position).add(V(-.10, .16, .02).applyQuaternion(cam.quaternion)); bounce.intensity = .55; bounce.distance = 2.5; } /* a face this close is lit from the camera, or its own hair would shade it */ const fk = .82 + .12 * Math.sin(t * 9.1) * Math.sin(t * 5.3) + .06 * Math.sin(t * 23); L.light(rig, t, fk, dt);
+  if ((nextFl -= dt) < 0 && !rig.dawn) { nextFl = 14 + Math.random() * 22; flash(.5 + Math.random() * .5); snd.play('thunder', { v: .25 + Math.random() * .3, delay: .7 + Math.random() * 1.8, rate: .8 + Math.random() * .3 }); } fl = Math.max(0, fl - dt * (fl > .4 ? 2.6 : .9)); const F = fl * (opt.calm ? 1 : .55 + .45 * Math.sign(Math.sin(t * 34))), D = rig.dawn || 0; U.uFlash.value = F + D * .55; const out = L.outside(cam.position) || (G.cine && !G.dead); rig.hemi.intensity = .22 + (L.lift?.() || 0) + F * (out ? 2.2 : .5) + D * 1.5; rig.moon.intensity = .14 + F * (out ? 5 : .6) + D * 2.2;
 }
 const ease = x => x * x * (3 - 2 * x);
 // ---------- screens
@@ -152,8 +189,8 @@ $('again').onclick = () => { begin(save.get()?.phase || 0); }; $('replay').oncli
 const saveOpt = () => { store.set('opt', opt); snd.setVol(opt.vol); film.f.bright.value = opt.bright; document.querySelectorAll('#sQ button').forEach(b => { b.classList.toggle('on', b.dataset.q === opt.q); b.setAttribute('aria-pressed', b.dataset.q === opt.q); }); };
 for (const [id, k] of [['sVol', 'vol'], ['sBri', 'bright'], ['sSen', 'sens']]) { $(id).value = opt[k]; $(id).oninput = e => { opt[k] = +e.target.value; saveOpt(); }; } $('sFla').checked = opt.calm; $('sFla').onchange = e => { opt.calm = e.target.checked; saveOpt(); };
 document.querySelectorAll('#sQ button').forEach(b => b.onclick = () => { opt.q = b.dataset.q; film.scale = 1; film.setTier(opt.q); water.build(opt.q); weather.rain(opt.q); torch.shadow.mapSize.setScalar(TIERS[opt.q].shadow); torch.shadow.map?.dispose(); torch.shadow.map = null; saveOpt(); });
-let titleT = 0; function toTitle() { hush(); G.timers.length = 0; G.play = false; G.cine = null; G.dead = false; choice(null); const s = save.get(); $('cont').hidden = !s || !s.phase; G.bag = {}; dawn(0); weather.rainM.visible = true; setPhase(0, true); ghost.show('title', -2.2, U.uWater.value - .12, 8.6, 2.2); film.f.fade.value = 0; chapterList(); film.f.under.value = film.f.red.value = 0; ghost.hand.visible = false; titleT = 0; save.set(s); show('title'); unlock(); }
-function begin(n) { G.answered = n ? !!save.get()?.answered : false; G.play = true; G.bag = n && save.get()?.bag ? { ...save.get().bag } : {}; if (!n) { G.ev = {}; G.fails = 0; } restart(n); show(null); lockMouse(); }
+let titleT = 0; function toTitle() { hush(); G.timers.length = 0; G.play = false; G.cine = null; G.dead = false; choice(null); const s = save.get(); $('cont').hidden = !s || !(s.phase || Object.keys(s.bag).length); G.bag = {}; dawn(0); weather.rainM.visible = true; setPhase(0, true); ghost.show('title', -2.2, U.uWater.value - .12, 8.6, 2.2); film.f.fade.value = 0; chapterList(); film.f.under.value = film.f.red.value = 0; ghost.hand.visible = false; titleT = 0; save.set(s); show('title'); unlock(); }
+function begin(n, resume) { G.answered = n ? !!save.get()?.answered : false; G.play = true; G.bag = (n || resume) && save.get()?.bag ? { ...save.get().bag } : {}; if (!n) { G.ev = {}; G.fails = 0; } restart(n); show(null); lockMouse(); }
 const CARDS = [
   ['บทที่ ๑\nบ้านคนเฝ้าประตูน้ำ', 'ปลายฝน พ.ศ. ๒๕๓๘\nน้ำท่วมทั้งอำเภอมาเก้าวันแล้ว', 'คุณชื่อเข้ม เป็นอาสากู้ภัย\nคืนนี้มีสัญญาณไฟขอความช่วยเหลือ จากบ้านหลังสุดท้ายในคุ้งน้ำ', 'เพื่อนในทีมบอกว่าบ้านหลังนั้นไม่มีใครอยู่\nแต่คุณเห็นตะเกียงแกว่งอยู่จริง ๆ'],
   ['คุณหันกลับไปดูในเรือ ไม่มีใคร\nมีแต่รอยน้ำเปียกเป็นรูปคนนั่ง', 'บทที่ ๒\nขานชื่อ', 'น้ำพัดเรือมาติดหน้าโรงเรียนเก่า\nโรงเรียนนี้ปิดไปตั้งแต่น้ำใหญ่ปีสองหก'],
@@ -164,7 +201,7 @@ function cards(list, then) { G.play = false; unlock(); deck = list; after2 = the
 function next(ch) { const n = ch * 10 - 10; store.set('max', Math.max(store.get('max', 0), n)); save.set({ phase: n, answered: G.answered, bag: {} }); G.ev = {}; G.fails = 0; cards(CARDS[ch - 1], () => begin(n)); }
 function chapterList() { const m = store.get('max', 0); $('chapters').hidden = !m; document.querySelectorAll('#chapters button').forEach(b => { b.hidden = +b.dataset.p > m; b.onclick = () => { const n = +b.dataset.p, a = save.get()?.answered; G.answered = !!a; save.set(n ? { phase: n, answered: !!a, bag: {} } : null); G.ev = {}; G.fails = 0; cards(CARDS[n / 10], () => begin(n)); }; }); }
 function finish(title, text, redo) { G.cine = null; G.play = false; unlock(); $('endT').textContent = title; $('endText').textContent = text; $('redo').hidden = !redo; show('end'); }
-$('start').onclick = () => { save.set(null); cards(CARDS[0], () => begin(0)); }; $('cont').onclick = () => begin(save.get()?.phase || 0);
+$('start').onclick = () => { save.set(null); cards(CARDS[0], () => begin(0)); }; $('cont').onclick = () => begin(save.get()?.phase || 0, true);
 $('cards').onclick = () => { if (performance.now() - cardT < 350) return; cardT = performance.now(); if (++card < deck.length) $('cards').firstElementChild.textContent = deck[card]; else { const f = after2; after2 = null; f?.(); } };
 document.querySelectorAll('#choice button').forEach(b => b.onclick = () => answer(+b.dataset.a));
 // ---------- input
@@ -195,13 +232,14 @@ function tick(dt) {
   U.uTime.value += dt; const paused = open === 'pause' || open === 'paper' || open === 'lock', still = G.play && paused; if (G.play && open !== 'pause') { G.lt += dt; if (still) runLines(); }
   if (G.play && !paused) {
     G.t += dt; for (let i = 0; i < G.timers.length; i++) if (G.timers[i].t <= G.t) { const f = G.timers.splice(i--, 1)[0]; f.fn(); }
-    G.fear = Math.max(0, G.fear - dt * .13); water.update(dt); if (G.cine) G.cine(dt); else { move(dt); film.f.fade.value = Math.min(1, film.f.fade.value + dt * .8); if (!G.dead) { if (!G.hinted && L.goals[G.phase] && G.t - G.goalT > 70) { G.hinted = true; $('goal').textContent = `${L.goalText?.(L.goals[G.phase][0]) ?? L.goals[G.phase][0]} (${L.goals[G.phase][1]})`; } L.events(dt); } } if (!G.cine && !G.dead) interact(dt); else $('act').hidden = true; runLines(); $('grab').hidden = coarse || !!open || !!G.cine || !!document.pointerLockElement; $('grab').textContent = noLock ? 'ลากเมาส์เพื่อมอง กด E เพื่อใช้' : 'คลิกเพื่อมองไปรอบ ๆ'; if (G.ask) { const k = (G.ask.t - G.t) / G.ask.secs; $('choice').lastElementChild.style.setProperty('--t', k); if (k <= 0) answer(0); }
+    G.fear = Math.max(0, G.fear - dt * .13); water.update(dt); if (G.cine) G.cine(dt); else { move(dt); film.f.fade.value = Math.min(1, film.f.fade.value + dt * .8); if (!G.dead) { if (!G.hinted && goalOf() && G.t - G.goalT > 70) { G.hinted = true; $('goal').textContent = `${goalOf()[0]} (${goalOf()[1]})`; } L.events(dt); if (!G.dead && !G.cine) S.update(dt); } } if (!G.cine && !G.dead) interact(dt); else $('act').hidden = true; runLines(); $('grab').hidden = coarse || !!open || !!G.cine || !!document.pointerLockElement; $('grab').textContent = noLock ? 'ลากเมาส์เพื่อมอง กด E เพื่อใช้' : 'คลิกเพื่อมองไปรอบ ๆ'; if (G.ask) { const k = (G.ask.t - G.t) / G.ask.secs; $('choice').lastElementChild.style.setProperty('--t', k); if (k <= 0) answer(0); }
     if (!G.dead || G.cine) { cam.rotation.set(P.pitch, P.yaw, Math.sin(P.bob * .5) * .0025); }
   } else if (!G.play) {
     titleT += dt; water.update(dt); film.f.fade.value = Math.min(open === 'title' || open === 'pause' ? 1 : 0, film.f.fade.value + dt * .7); P.on = false; cam.position.set(-4.6 + Math.sin(titleT * .13) * .25, .72 + Math.sin(titleT * .5) * .02, 11.6); cam.rotation.set(.075, -.36 + Math.sin(titleT * .09) * .02, 0); if (ghost.mode === 'title') { const a = titleT * .12; ghost.swim(-1.6 + Math.sin(a) * 1.9, 8.6 + Math.cos(a * 1.7) * .8, .4, dt, .10, water); }
   }
+  cam.updateMatrixWorld(); if (!still) { Ghost.look.copy(cam.position); for (const g of cast) g.update(dt); }
   if (still) fl = 0; lights(still ? 0 : dt); if (!still) L.dynamics(dt); $('air').hidden = !G.play || !L.dive || P.air > .995 || !!G.cine; $('air').firstElementChild.style.transform = `scaleX(${P.air})`; cam.updateMatrixWorld(); film.f.fear.value += (G.fear * (G.play ? 1 : 0) - film.f.fear.value) * Math.min(1, dt * 4);
-  const out = L.outside(cam.position), who = yai.root.visible ? yai : ghost; if (!still) snd.frame(cam, { dt, out, fear: G.play ? G.fear : 0, wet: P.depth > .05 || cam.position.y < 0, rush: water.moving ? 1 : 0, hum: G.dead || !G.play || G.cine ? 0 : { hunt: .75, lure: .85, chase: .5, called: .8 }[who.mode] || 0, ghost: who.pos, sunk: cam.position.y < U.uWater.value && !!L.dive && G.play, dry: !!rig.dawn });
+  const out = L.outside(cam.position), who = ghost.root.visible ? ghost : yai; if (!still) snd.frame(cam, { dt, out, fear: G.play ? G.fear : 0, wet: P.depth > .05 || cam.position.y < 0, rush: water.moving ? 1 : 0, hum: G.dead || !G.play || G.cine ? 0 : { hunt: .75, lure: .85, chase: .5, called: .8 }[who.mode] || 0, ghost: who.pos, sunk: cam.position.y < U.uWater.value && !!L.dive && G.play, dry: !!rig.dawn });
 }
 const turned = matchMedia('(orientation:portrait) and (pointer:coarse)'); turned.addEventListener('change', () => { if (turned.matches && G.play) snd.hold(); else if (!document.hidden && (open !== 'pause' || !G.play)) snd.wake(); }); // the turn-your-phone sheet covers everything, so the night waits
 function frame() { timer.update(); if (turned.matches && G.play) return; const raw = timer.getDelta(), dt = clamp(raw, 0, .05); tick(dt); film.render(scene, cam);
@@ -210,10 +248,10 @@ function frame() { timer.update(); if (turned.matches && G.play) return; const r
 (async () => {
   const bar = p => $('bar').firstElementChild.style.setProperty('--p', p); bar(.1); await Promise.all(['700 44px Sarabun', '400 24px Sarabun', '700 90px Srisakdi', '700 30px Charm'].map(f => document.fonts.load(f, 'น้ำขึ้น๒๑๔').catch(() => { }))); bar(.3);
   let total = 0, done = 0; const M = THREE.DefaultLoadingManager; const ready = new Promise(r => { M.onLoad = r; setTimeout(r, 25000); }); M.onProgress = (u, l, t) => { done = l; total = t; bar(.3 + .6 * done / total); };
-  water = new Water(scene, opt.q); weather = new Weather(scene, opt.q); torch.map = tex('torch'); ghost = new Ghost(scene); yai = new Ghost(scene, { hair: 0x9a9a92, tint: 0x5f5c52 }); await Promise.all([ghost.load(), yai.load()]);
-  const E = { THREE, scene, cam, U, V, $, clamp, lerp, ease, opt, film, snd, G, P, key, water, ghost, yai, weather, rig, after, once, say, think, hush, talking: () => !!talk, setPhase, keep, goal, choice, die, route, wander, hunt, push, clear, reachable, paper, lockOpen, flash, dawn, next, cards, finish, load, ground, unlock, answer, world: () => world, chapter: id => chapters[id], show };
+  water = new Water(scene, opt.q); weather = new Weather(scene, opt.q); torch.map = tex('torch'); ghost = new Ghost(scene); yai = new Ghost(scene, { who: 'maen' }); cast = [ghost, yai, new Ghost(scene), new Ghost(scene, { who: 'maen' })]; await Promise.all(cast.map(g => g.load()));
+  const E = { THREE, scene, cam, U, V, $, clamp, lerp, ease, opt, film, snd, G, P, key, water, ghost, yai, weather, rig, after, once, say, think, hush, talking: () => !!talk, setPhase, keep, goal, choice, die, route, wander, hunt, push, clear, reachable, paper, lockOpen, flash, dawn, next, cards, finish, load, ground, unlock, answer, world: () => world, chapter: id => chapters[id], show, L: () => L, doubles: cast.slice(2), hunters: [ghost, yai], floorY, blink, lit, creep, stalkTo }; S = E.S = makeScares(E);
   chapters = { 1: chapter1(E), 2: chapter2(E), 3: chapter3(E) }; for (const c of Object.values(chapters)) Object.assign(SPAWNS, c.spawn); load(1); await ready; saveOpt();
   toTitle(); show('load'); renderer.compile(scene, cam); for (let i = 0; i < 3; i++) { tick(.016); film.render(scene, cam); await new Promise(r => setTimeout(r, 0)); } bar(1); renderer.setAnimationLoop(frame);
   $('load').classList.add('tap'); $('pct').textContent = 'แตะหรือคลิกเพื่อเริ่ม'; const go = async () => { removeEventListener('keydown', go); $('load').onclick = null; snd.open(); $('pct').textContent = 'ฟังเสียงฝน'; await new Promise(r => setTimeout(r, 40)); try { await snd.start(); snd.preload(); } catch (e) { console.warn('sound is off', e); } if (coarse && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => { }); toTitle(); }; $('load').onclick = go; addEventListener('keydown', go);
-  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { G, P, U, water, ghost, yai, rig, film, renderer, scene, cam, begin, setPhase, die, key, cards, next, finish, store, save, E, opt, tick, snd, press: v => { useHeld = v; usedOnce = false; }, noLock: () => noLock, isOpen: () => open, L: () => L }), Object.defineProperty(window, 'world', { get: () => world });
+  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { S, cast, G, P, U, water, ghost, yai, rig, film, renderer, scene, cam, begin, setPhase, die, key, cards, next, finish, store, save, E, opt, tick, snd, press: v => { useHeld = v; usedOnce = false; }, noLock: () => noLock, isOpen: () => open, L: () => L }), Object.defineProperty(window, 'world', { get: () => world });
 })().catch(e => { console.error(e); $('pct').textContent = 'เปิดเกมไม่สำเร็จ ลองโหลดหน้านี้ใหม่'; });

@@ -1,9 +1,10 @@
-// Chapter 3. The sluice: three valves in a drowned tunnel, where light draws her; the mother, who only moves in the dark; and the last name on the roll.
+// Chapter 3. The sluice: first the generator on the west bank, where the mother stands among the shelves; then three valves in a drowned tunnel, where light draws her; the mother, who only moves in the dark; and the last name on the roll.
 import { Station, VALVE, W3, FL, PL, LAND } from './station.js';
+import { roofs } from './gfx.js';
 import { ORDER, PAGE1, PAGE2, PAGE3 } from './script.js';
 const TH = '๐๑๒๓', SEQ = [3, 1, 2], NUAN = [22.5, -2.05, -5.1];
 export function chapter3(E) {
-  const { G, P, U, V, $, clamp, lerp, ease, snd, water, ghost, yai, after, once, say, think, hush, setPhase, choice, die, paper, flash, reachable, cam, film, clear, push, route, wander, dawn } = E; let W, D;
+  const { G, P, U, V, $, clamp, lerp, ease, snd, water, ghost, yai, after, once, say, think, hush, setPhase, choice, die, paper, flash, reachable, cam, film, clear, push, route, wander, dawn, stalkTo, doubles: [nu, ma] } = E, S = () => E.S; let W, D;
   const under = () => P.pos.y < -2 || P.y < -1.2, turned = () => G.bag.v || 0, pages = () => (G.bag.p1 ? 1 : 0) + (G.bag.p2 ? 1 : 0) + (G.bag.p3 ? 1 : 0);
   const valveLamps = () => SEQ.forEach((n, i) => { const on = i < turned(); W.wheels[n][0].visible = !on; W.wheels[n][1].visible = on; }), steelLamp = () => { W.lampR.visible = G.phase < 22; W.lampG.visible = G.phase >= 22; };
   function page(k, html) { G.bag[k] = 1; E.keep(); showPages(); paper(html); after(.1, () => think(pages() === 3 ? 'ครบสามหน้าแล้ว... มีคนควรได้ฟังเรื่องนี้' : `หน้าที่ฉีกจากสมุดบันทึกของนางแม้น ได้ ${'๐๑๒๓'[pages()]} จาก ๓ หน้า`, 4)); }
@@ -18,15 +19,28 @@ export function chapter3(E) {
   function lure(dt) {
     const e = Math.max(.5, .9 - .13 * G.fails), below = P.y < -1.6, d = Math.hypot(P.pos.x - ghost.pos.x, P.pos.z - ghost.pos.z), lit = below && P.on && P.pos.x > -1.4; if (lit) { G.noise.copy(P.pos); G.alert = Math.min(1, G.alert + dt * e * (d < 5 ? .55 : d < 9 ? .34 : .2)); } else if (P.sunk && d < .85) { G.noise.copy(P.pos); G.alert = Math.min(1, G.alert + dt * .12); } else G.alert = Math.max(0, G.alert - dt * .42);
     let t = route(ghost.pos, G.alert > .14 ? G.noise : wander()); for (const px of [3, 7]) { const a = ghost.pos, u = (px - a.x) / (t.x - a.x || 1e-6); if (u > 0 && u < 1 && Math.abs(a.x - px) < 1.9 && a.z < -5.9 && a.z > -8.9 && Math.abs(a.z + (t.z - a.z) * u + 7.4) < .66) { t = V(px + Math.sign(t.x - a.x) * .1, 0, -7.4 + (a.z > -7.4 ? 1 : -1) * .95); break; } } ghost.reach = clamp(1.7 - d, 0, 1); ghost.swim(t.x, t.z, lerp(.55, 1.8, G.alert) * e, dt, .42, water); if (!lit && G.alert < .2 && d < 1.5) { const k = dt * 1.1 * (1.5 - d) / Math.max(d, .1); ghost.pos.x += (ghost.pos.x - P.pos.x) * k; ghost.pos.z += (ghost.pos.z - P.pos.z) * k; } /* in the dark she slides past you */ push(ghost.pos, .3, -4, -3); if (ghost.pos.x < .4) ghost.pos.x = .4; if (below) G.fear = Math.max(G.fear, clamp(1.1 - d / 5, 0, 1) * (.45 + .55 * G.alert));
-    if (below && d < .8 && G.alert > .2 && reachable(ghost.pos)) die('เธอว่ายเข้าหาแสง ดับไฟฉายก่อนลงน้ำ แล้วเดินตามหลอดไฟเล็ก ๆ ที่ผนัง');
+    if (below && d < .8 && G.alert > .2 && !S().covers() && reachable(ghost.pos)) die('เธอว่ายเข้าหาแสง ดับไฟฉายก่อนลงน้ำ แล้วเดินตามหลอดไฟเล็ก ๆ ที่ผนัง');
   }
   /** the mother: stands still while your light is on her */
   function stalk(dt) {
     const dx = yai.pos.x - cam.position.x, dz = yai.pos.z - cam.position.z, d = Math.hypot(dx, dz), f = V(0, 0, -1).applyQuaternion(cam.quaternion), dy = 1.2 - cam.position.y, c = (dx * f.x + dy * f.y + dz * f.z) / Math.hypot(d, dy); const seen = P.on && d < 11 && c > .90 && clear(cam.position, V(yai.pos.x, 1.3, yai.pos.z));
     G.frozen = seen; let tx = P.pos.x, tz = P.pos.z; if (P.pos.x > 4 && yai.pos.x < 4.3) { tx = Math.abs(yai.pos.z + 5.1) > .3 && yai.pos.x < 3.6 ? 3.4 : 5; tz = -5.1; } if (P.y < -.5) { tx = yai.pos.x; tz = yai.pos.z; }
     if (!seen) { yai.reach = clamp(1.8 - d / 1.5, 0, 1); yai.walk(tx, tz, 1.15 * Math.max(.55, .95 - .12 * G.fails), dt, 0); push(yai.pos, .26, .2, 1.6); if ((G.yst = (G.yst || 0) - dt) < 0) { G.yst = .62; snd.steps('wade', { v: .5, rate: .8, at: [yai.pos.x, .1, yai.pos.z] }); } } else { yai.root.rotation.z = Math.sin(U.uTime.value * 31) * .006; if (once('p22light')) think('เธอไม่ขยับตอนโดนไฟส่อง', 3); }
-    G.fear = Math.max(G.fear, clamp(1.2 - d / 6, 0, 1) * (seen ? .6 : 1)); if (d < .85 && P.y > -.5 && reachable(yai.pos)) die('ส่องไฟฉายที่นางแม้นไว้ แกจะหยุดนิ่ง แล้วถอยไปที่ประตูเหล็กด้านขวา', yai);
+    G.fear = Math.max(G.fear, clamp(1.2 - d / 6, 0, 1) * (seen ? .6 : 1)); if (d < .85 && P.y > -.5 && !S().covers() && reachable(yai.pos)) die('ส่องไฟฉายที่นางแม้นไว้ แกจะหยุดนิ่ง แล้วถอยไปที่ประตูเหล็กด้านขวา', yai);
   }
+  const STORE = p => p.x < -8.6;
+  /** in the store she no longer runs from the light, she only stops */
+  function shelves(dt) {
+    if (G.bag.pow || !STORE(P.pos)) { if (yai.root.visible && yai.mode === 'shelf' && Math.hypot(yai.pos.x - P.pos.x, yai.pos.z - P.pos.z) > 4) yai.off(); return; }
+    if (!yai.root.visible) { if (!(G.bag.f1 || G.bag.f2) || (G.sw = (G.sw ?? 3) - dt) > 0) return; const s = [[-10.6, -3], [-13.6, -1], [-13.6, 1.4], [-18.6, -3.6], [-16, .6]].filter(([x, z]) => { const l = Math.hypot(x - P.pos.x, z - P.pos.z); return l > 3.4 && l < 9 && !clear(cam.position, V(x, 1.3, z)); }); if (!s.length) { G.sw = .5; return; } const [x, z] = s[Math.random() * s.length | 0]; yai.show('shelf', x, 1.2, z, Math.atan2(P.pos.x - x, P.pos.z - z), 'stand'); yai.m = { lit: 0, wait: 2.5 }; G.sw = 3; snd.play('bone', { v: .9, at: [x, 1, z] }); if (once('p21yai')) say('y18', () => [yai.pos.x, 1.4, yai.pos.z]); return; }
+    const d = Math.hypot(P.pos.x - yai.pos.x, P.pos.z - yai.pos.z), seen = E.lit(yai, 11, .90); if (seen) { yai.vel = 0; yai.pose('stand'); yai.reach = .8; yai.jaw = .35; yai.fast = 0; if (once('p21light')) think('แกไม่หนีแล้ว... แค่หยุด อย่าละไฟจากแก', 4); }
+    else { yai.jaw = null; yai.fast = 1; yai.reach = clamp(1.8 - d / 1.5, 0, 1); if ((yai.m.wait -= dt) < 0) stalkTo(yai, yai.m, P.pos, .9 * Math.max(.55, .95 - .12 * G.fails), dt, 'walk'); }
+    G.fear = Math.max(G.fear, clamp(1.2 - d / 6, 0, 1) * (seen ? .6 : 1)); if (d < .8 && !seen && !S().covers() && reachable(yai.pos)) die('ในโกดัง นางแม้นไม่หนีแสงแล้ว แค่หยุดนิ่งตอนโดนส่อง ส่องแกไว้แล้วถอยออกมา หรือเดินอ้อมชั้นวางของ', yai);
+  }
+  function power() {
+    G.bag.pow = 1; E.keep(); mains(); D.lever.rotation.z = -1.3; snd.play('clank', { v: 1, rate: .6 }); snd.play('burst', { v: .8, rate: .5, at: [-17, 1, -5.6] }); G.shake = .8; flash(.6); E.goal(); after(.9, () => { E.blink(.3); if (yai.root.visible) yai.off(); }); after(1.15, () => S().pop(ma)); after(3.6, () => think('ไฟติดแล้ว วาล์วในอุโมงค์หมุนได้แล้ว', 4));
+  }
+  const mains = () => { const on = !!G.bag.pow; for (const b of W.mains) b.visible = on; W.pwrR.visible = !on; W.pwrG.visible = on; D.f1.visible = !G.bag.f1; D.f2.visible = !G.bag.f2; D.fa.visible = D.fb.visible = !!G.bag.fit; D.lever.rotation.z = on ? -1.3 : 0; if (!G.lk) D.ldoor.rotation.y = 0; };
   function shut() {
     G.bag.shut = 1; E.keep(); W.steelCol.on = true; G.steel = 0; yai.off(); hush(); showPages(); if (!G.bag.p1) after(9, () => { if (G.bag.p1) return; snd.steps('creak', { v: .5, at: [4, .1, -5.1] }); think('มีกระดาษสอดออกมาใต้ประตู'); }); snd.play('door', { v: 1, rate: .7, at: [4, 1, -5.1] }); snd.play('clank', { v: .9, rate: .6 }); for (let i = 0; i < 4; i++) after(1.2 + i * .5, () => snd.play('knock', { v: 1, rate: .8, at: [4, 1.2, -5.1] })); after(3.4, () => say('y13', [3.7, 1.3, -5.1])); E.goal();
   }
@@ -36,7 +50,7 @@ export function chapter3(E) {
   function rollCall() {
     G.busy = true; G.ev.p23rc = true; hush(); const face = Math.atan2(-(NUAN[0] - P.pos.x), -(NUAN[2] - P.pos.z)); G.turnTo = face; say('t5', NUAN).then(ok => { if (!ok) return; choice(a => { G.busy = false; a ? home() : silent(); }, { ask: 'ครูนวลขานชื่อคุณ', secs: 14 }); });
   }
-  const stage = () => { G.phase = 24; G.busy = true; G.timers.length = 0; $('hud').hidden = true; $('touch').hidden = true; hush(); G.turnTo = null; };
+  const stage = () => { S().reset(); G.phase = 24; G.busy = true; G.timers.length = 0; $('hud').hidden = true; $('touch').hidden = true; hush(); G.turnTo = null; };
   function home() {
     stage(); const both = !!G.bag.heard; let t = 0; const p0 = cam.position.clone(), p1 = V(20.2, LAND + 1.55, -5.1), y0 = P.yaw, y1 = -Math.PI / 2 + Math.round((y0 + Math.PI / 2) / 6.2832) * 6.2832; const done = [both ? 'ตอนจบ กลับบ้าน' : 'ตอนจบ มาครบแล้ว', both ? 'นวลพาเด็กสิบเอ็ดคนกลับบ้าน และรอแม่อยู่ที่ปลายท่า\nเช้าวันที่สิบ น้ำลดหมดทั้งอำเภอ ชื่อสุดท้ายในสมุดมีเครื่องหมายแล้ว\nที่บ้านหลังสุดท้ายในคุ้งน้ำ ไม่มีใครจุดตะเกียงอีกเลย' : 'เช้าวันที่สิบ น้ำลดหมดทั้งอำเภอ ชื่อสุดท้ายในสมุดมีเครื่องหมายแล้ว\nแต่คนเฝ้าประตูน้ำยังเล่าว่า ได้ยินเสียงเคาะจากหลังประตูเหล็ก\nเหมือนมีใครรอให้คนมาอ่านอะไรให้ฟัง'];
     say('k5'); say('n5', NUAN); if (both) say('n6', NUAN); D.kids.visible = true; after(both ? 13.5 : 10.5, () => { G.go = 1; water.to(-4.6, 26); }); after(both ? 25 : 22, () => { say('r12'); say('k6'); }); let T = both ? 36 : 33, dw = both ? 14 : 11, gy = NUAN[1];
@@ -48,10 +62,10 @@ export function chapter3(E) {
   }
   function silent() {
     stage(); let t = 0; const y0 = P.yaw, up = V(cam.position.x, cam.position.y, cam.position.z); snd.play('burst', { v: 1, rate: .5 }); snd.play('hum', { v: .6 }); water.to(W3 + 2.4, 8); after(1.5, () => { flash(1); snd.play('thunder', { v: .8 }); ghost.off(); }); after(3.4, () => say('y14', () => { const a = P.yaw; return [cam.position.x + Math.sin(a) * .8, cam.position.y, cam.position.z + Math.cos(a) * .8]; }));
-    G.cine = dt => { t += dt; G.fear = .8; P.pitch = lerp(P.pitch, -.05, dt * 2); cam.position.copy(up); if (t > 4.6) P.yaw = lerp(y0, y0 + Math.PI, ease(clamp((t - 4.6) / 1.1, 0, 1))); if (t > 4.5 && !G.ybk) { G.ybk = 1; const a = y0; yai.show('grab', cam.position.x + Math.sin(a) * .75, cam.position.y - .40, cam.position.z + Math.cos(a) * .75, a + Math.PI, 'stand'); yai.reach = .7; } if (t > 5.6 && G.ybk === 1) { G.ybk = 2; snd.play('sting', { v: 1 }); } if (t > 6.8) film.f.fade.value = clamp(1 - (t - 6.8) * 1.6, 0, 1); if (t > 8.4) { G.ybk = 0; G.cine = null; yai.off(); film.f.under.value = 0; film.f.red.value = 0; E.cards(['คุณไม่ได้ขานรับ\nเสียงขานชื่อเงียบไป แล้วน้ำก็ขึ้นต่อ', 'หนึ่งปีต่อมา'], () => { G.play = true; G.busy = false; G.fear = 0; G.timers.length = 0; E.load(1); $('hud').hidden = false; E.show(null); E.chapter(1).behind(); }); } };
+    G.cine = dt => { t += dt; G.fear = .8; P.pitch = lerp(P.pitch, -.05, dt * 2); cam.position.copy(up); if (t > 4.6) P.yaw = lerp(y0, y0 + Math.PI, ease(clamp((t - 4.6) / 1.1, 0, 1))); if (t > 4.5 && !G.ybk) { G.ybk = 1; const a = y0; yai.show('grab', cam.position.x + Math.sin(a) * .9, cam.position.y - .35, cam.position.z + Math.cos(a) * .9, a + Math.PI, 'grab'); yai.reach = .7; } if (t > 5.5 && t < 8.4) S().stick(yai, lerp(.8, .38, clamp((t - 5.5) * 2.2, 0, 1)), 1); if (t > 5.6 && G.ybk === 1) { G.ybk = 2; snd.play('sting', { v: 1 }); } if (t > 6.8) film.f.fade.value = clamp(1 - (t - 6.8) * 1.6, 0, 1); if (t > 8.4) { G.ybk = 0; G.cine = null; yai.off(); film.f.under.value = 0; film.f.red.value = 0; E.cards(['คุณไม่ได้ขานรับ\nเสียงขานชื่อเงียบไป แล้วน้ำก็ขึ้นต่อ', 'หนึ่งปีต่อมา'], () => { G.play = true; G.busy = false; G.fear = 0; G.timers.length = 0; E.load(1); $('hud').hidden = false; E.show(null); E.chapter(1).behind(); }); } };
   }
 
-  const valve = n => ({ p: V(VALVE[n][0] - (n === 1 ? .15 : 0), VALVE[n][1], VALVE[n][2] - (n === 2 ? .15 : n === 3 ? -.15 : 0)), r: 1.8, when: () => G.phase === 21 && SEQ.indexOf(n) >= turned(), label: () => `หมุนวาล์ว ${TH[n]}`, hold: () => 2.2, use: () => turn(n), tick: d => { D['v' + n].rotation.z -= d * 3; if ((G.cl = (G.cl || 0) - d) < 0) { G.cl = .4; snd.play('clank', { v: .4, rate: .7 + Math.random() * .15 }); } } });
+  const valve = n => ({ p: V(VALVE[n][0] - (n === 1 ? .15 : 0), VALVE[n][1], VALVE[n][2] - (n === 2 ? .15 : n === 3 ? -.15 : 0)), r: 1.8, when: () => G.phase === 21 && SEQ.indexOf(n) >= turned(), label: () => `หมุนวาล์ว ${TH[n]}`, hold: () => G.bag.pow ? 2.2 : 0, use: () => G.bag.pow ? turn(n) : think('วาล์วไฟฟ้า ไม่มีไฟเลี้ยงก็หมุนไม่ไป ต้องเดินเครื่องปั่นไฟก่อน', 4), tick: d => { D['v' + n].rotation.z -= d * 3; if ((G.cl = (G.cl || 0) - d) < 0) { G.cl = .4; snd.play('clank', { v: .4, rate: .7 + Math.random() * .15 }); } } });
   const things = [
     { p: V(-1.0, 1.05, -.9), r: 1.8, when: () => G.phase === 20 && !G.eng, label: () => 'ไขกุญแจห้องเครื่อง', hold: () => 1.2, use: () => { snd.play('key', { v: .8 }); snd.play('door', { v: .8, rate: .8 }); G.eng = .01; W.engCol.on = false; } },
     { p: V(-.6, 1.5, -6.8), r: 2.2, when: () => G.phase < 22, label: () => 'อ่านลำดับเปิดวาล์ว', use: () => { paper(ORDER); if (G.phase === 20) { setPhase(21); after(1, () => say('r11')); } } },
@@ -62,6 +76,11 @@ export function chapter3(E) {
     { p: V(14.4, 1.05, -5.72), r: 1.8, when: () => !G.bag.p3 && G.phase >= 22, label: () => 'หยิบกระดาษที่ฉีก', use: () => page('p3', PAGE3) },
     { p: V(3.9, 1.1, -5.1), r: 1.7, when: () => G.phase < 22, label: () => 'ดูประตูเหล็ก', use: () => think('ไฟแดงติดอยู่ ประตูจะปลดล็อกเมื่อเปิดวาล์วครบ') },
     valve(1), valve(2), valve(3),
+    { p: V(-13.4, .95, -6.3), r: 1.8, when: () => G.phase < 22 && !G.bag.f1, label: () => 'หยิบฟิวส์', use: () => { G.bag.f1 = 1; E.keep(); mains(); snd.play('key', { v: .5, rate: 1.4 }); think(G.bag.f2 ? 'ฟิวส์ครบสองตัว ตู้ไฟอยู่ในห้องเครื่องปั่นไฟ' : 'ฟิวส์ตัวแรก ต้องมีสองตัว', 3.5); E.goal(); } },
+    { p: V(-18.8, 1.05, .6), r: 1.8, when: () => G.phase < 22 && !G.lk, label: () => 'เปิดล็อกเกอร์', use: () => { G.lk = .01; snd.play('door', { v: .7, rate: 1.3, at: [-18.8, 1, .6] }); if (yai.m) yai.m.wait = 3; if (!G.bag.f2 && once('locker')) after(.35, () => S().outOf(nu, -18.95, 1.45, .6, Math.PI / 2)); } },
+    { p: V(-18.95, .90, .6), r: 1.8, when: () => G.phase < 22 && G.lk && !G.bag.f2, label: () => 'หยิบฟิวส์', use: () => { G.bag.f2 = 1; E.keep(); mains(); snd.play('key', { v: .5, rate: 1.4 }); think(G.bag.f1 ? 'ฟิวส์ครบสองตัว ใส่ที่ตู้ไฟข้างประตู' : 'ฟิวส์ตัวแรก ต้องมีสองตัว', 3.5); E.goal(); } },
+    { p: V(-15.3, 1.35, -4.2), r: 1.8, when: () => G.phase < 22 && !G.bag.pow, label: () => G.bag.fit ? 'โยกคันสตาร์ต' : G.bag.f1 && G.bag.f2 ? 'ใส่ฟิวส์' : 'ดูตู้ไฟ', hold: () => G.bag.fit ? 2.4 : 0, use: () => { if (G.bag.fit) return power(); if (!(G.bag.f1 && G.bag.f2)) return think('ช่องฟิวส์ว่างสองช่อง น่าจะมีอะไหล่ในโกดังนี้', 4); G.bag.fit = 1; E.keep(); mains(); snd.play('clank', { v: .6, rate: 1.4 }); E.goal(); }, tick: d => { D.lever.rotation.z = -.5 * Math.abs(Math.sin(G.t * 7)); if ((G.cl = (G.cl || 0) - d) < 0) { G.cl = .45; snd.play('burst', { v: .35, rate: .4, at: [-17, 1, -5.6] }); G.shake = .15; } } },
+    { p: V(-15.2, 1.55, -3.35), r: 1.7, when: () => G.phase < 22, label: () => 'อ่านป้ายเครื่องปั่นไฟ', use: () => think('ใส่ฟิวส์สองตัว โยกคันสตาร์ต ไฟเขียวติดแล้ววาล์วในอุโมงค์จึงหมุนได้', 4.5) },
     { p: V(6.35, -1.98, 1.75), r: 1.8, when: () => G.phase === 21 && turned() === 3, label: () => 'หยิบสมุดเรียกชื่อ', use: () => { snd.play('click', { v: .5, rate: .5 }); D.book.visible = false; setPhase(22); say('k4'); after(6, () => think('ประตูเหล็กข้างบนน่าจะปลดล็อกแล้ว')); } },
     { p: V(4.15, 1.1, -5.1), r: 1.75, when: () => G.phase === 22 && !G.bag.shut && P.pos.x > 4.2, label: () => 'ปิดประตูเหล็ก', hold: () => 1.1, use: shut },
     { p: V(4.1, 1.1, -5.1), r: 1.75, when: () => G.bag.shut && G.phase >= 22 && G.phase < 24 && P.pos.x > 4 && !G.bag.heard, label: () => pages() === 3 ? 'อ่านสามหน้านี้ให้นางแม้นฟัง' : 'ฟังเสียงหลังประตู', hold: () => pages() === 3 ? 2 : 0, use: () => { if (pages() < 3) { if (!E.talking()) { say('y13', [3.7, 1.3, -5.1]); after(5, () => think(`แกเขียนอะไรไว้ในสมุด มีหน้าที่ถูกฉีกหายไป ได้มา ${'๐๑๒๓'[pages()]} จาก ๓ หน้า`, 4)); } return; } hush(); G.bag.heard = 1; E.keep(); after(.8, () => say('y15', [3.7, 1.1, -5.1])); after(6.5, () => think('เสียงเคาะเงียบไปแล้ว', 3)); } },
@@ -70,7 +89,24 @@ export function chapter3(E) {
     { p: V(-6, -2.2, 9.2), r: 2.2, when: () => G.phase < 24, label: () => 'ดูเรือ', use: () => think('ถ้าบานกลางไม่เปิด น้ำก็ไม่มีวันลด') },
   ];
   return {
-    id: 3, roof: [-4.4, 4.4, -7.4, -.5], slabs: [[-4, 4, -7, -1, -.15], [-8, 8, -1, 3.2, -.15], [4, 15, -6.1, -4.1, -.15]], murk: .34, dive: 24, things,
+    id: 3, roof: [[-4.4, 4.4, -7.4, -.5], [-20, -9, -7.5, 3]],
+    lift: () => P.y < -1 ? G.bag.pow ? .55 : .12 : G.bag.pow && STORE(P.pos) ? .15 : 0,
+    director: () => G.phase === 20 || G.phase === 21 || G.phase === 22 && !!G.bag.shut,
+    scares: [
+      { id: 'deck', when: () => G.phase < 22 && P.y > -.5 && P.pos.z > -.6 && P.pos.z < 3 && P.pos.x > -7 && P.pos.x < 1, run: () => S().cross(nu) },
+      { id: 'desk', when: () => G.phase === 21 && P.y > -.5 && P.pos.z < -3 && P.pos.x > -2 && P.pos.x < 3.6, run: () => S().peek(ma, .9, 0, -.2, { wait: 9, hold: .5, jaw: 1 }) },
+      { id: 'store', when: () => G.phase === 21 && !G.bag.f1 && P.pos.x < -9.8 && P.pos.x > -14.6, run: () => S().hang(nu) },
+      { id: 'gen', when: () => G.phase === 21 && !G.bag.pow && P.pos.x < -15.4, run: () => S().crawl(ma) },
+      { id: 'back', when: () => G.phase === 21 && !!G.bag.pow && P.pos.x > -9 && P.pos.x < -4.4 && P.y > -.5, run: () => S().rush(nu, 5) },
+      { id: 'stairs', when: () => G.phase === 21 && !!G.bag.pow && P.y < -1.2 && P.y > -2.8 && P.pos.x < -2.2, run: () => S().peek(ma, -.7, PL, -7.4, { wait: 8, range: 7, hold: .4, hard: .6 }) },
+      { id: 'v3', when: () => G.phase === 21 && turned() === 1 && P.pos.z < -14.8, run: () => S().hands(3) },
+      { id: 'v1', when: () => G.phase === 21 && turned() === 2 && P.pos.x > 13.6, run: () => S().behind(ma) },
+      { id: 'v2', when: () => G.phase === 21 && turned() === 3 && P.pos.z > 1.2 && P.pos.x > 4.8, run: () => S().hang(ma) },
+      { id: 'bridge', when: () => G.phase === 22 && !!G.bag.shut && P.pos.x > 6.5 && P.pos.x < 9.2, run: () => S().hands(3) },
+      { id: 'gate', when: () => G.phase === 23 && P.pos.x > 11 && P.pos.x < 14, run: () => S().cross(ma, { x: 17, y: -1.2, z: -5.1 }) },
+    ],
+    goalNow: n => n !== 21 || G.bag.pow ? null : G.bag.fit ? ['โยกคันสตาร์ตเครื่องปั่นไฟ', 'คันโยกอยู่ที่ตู้ไฟ ข้างประตูในห้องเครื่องปั่นไฟ'] : G.bag.f1 && G.bag.f2 ? ['ใส่ฟิวส์ที่ตู้ไฟ', 'ตู้ไฟอยู่ข้างประตูในห้องเครื่องปั่นไฟ'] : ['หาฟิวส์สองตัวในคลังพัสดุ', 'ออกประตูห้องเครื่อง ข้ามสะพานฝั่งซ้าย ตัวหนึ่งอยู่บนโต๊ะช่าง อีกตัวอยู่ในล็อกเกอร์ห้องเครื่องปั่นไฟ'],
+    slabs: [[-19.6, -8, -7, 2.6, -.15], [-4, 4, -7, -1, -.15], [-8, 8, -1, 3.2, -.15], [4, 15, -6.1, -4.1, -.15]], murk: .34, dive: 24, things,
     spawn: { 20: [-6, 7.6, 0], 21: [-.4, -5.2, .3], 22: [5.8, 2.1, 0, PL], 23: [11.4, -5.1, -1.57] },
     goals: {
       20: ['ไขกุญแจเข้าห้องเครื่อง', 'ขึ้นบันไดจากท่า ประตูอยู่ใต้ป้ายประตูระบายน้ำ ข้างในมีลำดับเปิดวาล์วติดผนัง'],
@@ -78,13 +114,13 @@ export function chapter3(E) {
       22: ['ออกไปหมุนกว้านบานกลาง', 'กลับขึ้นห้องเครื่อง ออกประตูเหล็กด้านขวา แล้วปิดประตูตามหลัง'],
       23: ['ไปหาเสียงขานชื่อที่ท่าน้ำ', 'เดินไปจนสุดสะพานแล้วลงบันได ถ้ามีหน้าที่ฉีกครบสามหน้า ลองกลับไปที่ประตูเหล็กก่อน'],
     },
-    nav: { room: p => p.x < 1.2 ? 'p0' : p.z < -9 ? p.x < 5.5 ? 'alc' : 'n3' : p.z > -5.8 ? 's2' : p.x > 10.5 ? 'e1' : 'main', doors: [{ a: 'main', b: 'p0', x: 1.2, z: -7.4, nx: -1, nz: 0 }, { a: 'main', b: 'alc', x: 3.4, z: -9, nx: 0, nz: -1 }, { a: 'main', b: 'n3', x: 8.2, z: -9, nx: 0, nz: -1 }, { a: 'main', b: 's2', x: 5.8, z: -5.8, nx: 0, nz: 1 }, { a: 'main', b: 'e1', x: 10.5, z: -7.4, nx: 1, nz: 0 }], wander: { main: [[2.2, -6.4], [2.2, -8.4], [5, -8.4], [5, -6.4], [9.4, -6.4], [9.6, -8.4]] } },
-    canCatch: () => true, tip: () => '', deepOk: () => true, stone: () => true, outside: p => !(p.y < -.4 && p.y < 0 && (p.x < 5 ? p.z < 3 : true) && p.z < 3.2 && p.x < 15.8 && p.y < -.9) && !(p.x > -4 && p.x < 4 && p.z > -7 && p.z < -1),
+    nav: { room: p => p.x < -15 ? 'gen' : p.x < -9.5 ? 'store' : p.x < -7.9 ? p.z > -2 ? 'brS' : 'brN' : p.x < 1.2 ? 'p0' : p.z < -9 ? p.x < 5.8 ? 'alc' : 'n3' : p.z > -5.8 ? 's2' : p.x > 10.5 ? 'e1' : 'main', doors: [{ a: 'store', b: 'gen', x: -15, z: -2.4, nx: -1, nz: 0 }, { a: 'store', b: 'brN', x: -9.5, z: -5.1, nx: 1, nz: 0 }, { a: 'store', b: 'brS', x: -9.5, z: 1.3, nx: 1, nz: 0 }, { a: 'alc', b: 'n3', x: 5.8, z: -10.9, nx: 1, nz: 0 }, { a: 'main', b: 'p0', x: 1.2, z: -7.4, nx: -1, nz: 0 }, { a: 'main', b: 'alc', x: 3.4, z: -9, nx: 0, nz: -1 }, { a: 'main', b: 'n3', x: 8.2, z: -9, nx: 0, nz: -1 }, { a: 'main', b: 's2', x: 5.8, z: -5.8, nx: 0, nz: 1 }, { a: 'main', b: 'e1', x: 10.5, z: -7.4, nx: 1, nz: 0 }], wander: { main: [[2.2, -6.4], [2.2, -8.4], [5, -8.4], [5, -6.4], [9.4, -6.4], [9.6, -8.4]] } },
+    canCatch: () => true, tip: () => '', deepOk: () => true, stone: () => true, outside: p => !(p.y < -.4 && p.y < 0 && (p.x < 5 ? p.z < 3 : true) && p.z < 3.2 && p.x < 15.8 && p.y < -.9) && !(p.x > -4 && p.x < 4 && p.z > -7 && p.z < -1) && !(p.x > -19.5 && p.x < -9.5 && p.z > -7 && p.z < 2.5),
     unload() { W = D = null; },
-    build() { W = new Station(E.scene); D = W.dyn; showPages(); return W; },
+    build() { W = new Station(E.scene); D = W.dyn; showPages(); mains(); return W; },
     phase(n) { if (n >= 22 && !G.steel && !G.bag.shut) { G.steel = .01; W.steelCol.on = false; } steelLamp(); valveLamps(); },
     restore(n) {
-      water.set(W3); U.uWater.value = W3; G.eng = n >= 21 ? 1 : 0; W.engCol.on = n < 21; D.eng.rotation.y = n >= 21 ? 1.7 : 0; if (n < 21) G.bag.v = 0; if (n >= 22) G.bag.v = 3; if (n === 23) G.bag.shut = 1; if (n < 22) G.bag.shut = G.bag.up = 0; G.steel = n === 22 && !G.bag.shut ? 1 : 0; W.steelCol.on = !G.steel; G.ybk = 0; G.turnTo = null;
+      water.set(W3); U.uWater.value = W3; G.eng = n >= 21 ? 1 : 0; W.engCol.on = n < 21; D.eng.rotation.y = n >= 21 ? 1.7 : 0; if (n < 21) G.bag.v = 0; if (n >= 22 || G.bag.v) G.bag.pow = G.bag.fit = G.bag.f1 = G.bag.f2 = 1; G.lk = 0; G.sw = 3; mains(); if (n >= 22) G.bag.v = 3; if (n === 23) G.bag.shut = 1; if (n < 22) G.bag.shut = G.bag.up = 0; G.steel = n === 22 && !G.bag.shut ? 1 : 0; W.steelCol.on = !G.steel; G.ybk = 0; G.turnTo = null;
       D.book.visible = n === 21 && turned() === 3; D.kids.visible = n === 23; D.kids.position.set(24.6, -3.15, -5.1); D.kids.rotation.y = -Math.PI / 2; W.foam.visible = n >= 23; W.foam.material.uniforms.k.value = 1; G.cut = 0; G.gate = n >= 23 ? 1.6 : 0; D.gate.position.y = G.gate; showPages(); valveLamps(); steelLamp();
       if (n === 21 || n === 22 && !G.bag.shut) ghost.show('lure', 9.6, W3 - .42, -6.3, 1.5); if (n === 22 && G.bag.shut) { yai.off(); }
       if (n === 23) ghost.show('called', ...NUAN, -Math.PI / 2, 'stand');
@@ -97,17 +133,19 @@ export function chapter3(E) {
       if (G.phase === 21 && P.y < -2.6 && P.on && once('p21lamp')) think('ดับไฟฉายก่อนลงน้ำ มันว่ายเข้าหาแสง', 4);
       if (ghost.mode === 'lure') { if (G.phase === 22 && P.y > -.4) ghost.off(); else lure(dt); }
       if (G.phase === 22 && !G.bag.shut && P.y > -.3 && P.pos.x < 4 && P.pos.z < -1 && once('p22yai')) { G.bag.up = 1; E.keep(); yai.show('stalk', 1.3, 1.2, -1.6, -Math.PI / 2, 'stand'); snd.play('sting', { v: .9 }); flash(.8); snd.play('thunder', { v: .6 }); hush(); G.fear = .9; say('y11', () => [yai.pos.x, 1.4, yai.pos.z]); after(5.5, () => { if (yai.mode === 'stalk') say('y12', () => [yai.pos.x, 1.4, yai.pos.z]); }); }
-      if (yai.mode === 'stalk') stalk(dt);
+      if (yai.mode === 'stalk') stalk(dt); if (G.phase < 22 && !G.dead) shelves(dt);
       if (G.phase === 22 && G.bag.shut && !G.bag.heard && G.t > (G.kn || 0)) { G.kn = G.t + 7 + Math.random() * 5; for (let i = 0; i < 3; i++) snd.play('knock', { v: .7, rate: .8, delay: i * .45, at: [4, 1.2, -5.1] }); }
       if (G.phase === 23) { if (ghost.mode !== 'called') { ghost.show('called', ...NUAN, -Math.PI / 2, 'stand'); D.kids.visible = true; } ghost.pose('stand', Math.min(1, dt * 3)); ghost.reach = 0; ghost.pos.y = NUAN[1] + Math.sin(U.uTime.value * .8) * .015; if (!G.ev.p23rc && !E.talking() && G.t > (G.nx || 0)) { G.nx = G.t + 13; after(6, () => { if (!E.talking() && G.phase === 23 && !G.ev.p23rc) say(P.pos.x > 14 ? 't4' : 't5', NUAN); }); } const a = G.turnTo; if (a !== null && a !== undefined) { let e = a - P.yaw; e = Math.atan2(Math.sin(e), Math.cos(e)); P.yaw += e * Math.min(1, dt * 2.5); P.pitch += (-.08 - P.pitch) * Math.min(1, dt * 2.5); } }
     },
     light(rig, t, fk) {
-      const c = cam.position, dn = P.y < -.9 && c.x > -4.2 && c.x < 16 && c.z < 3.2 && c.z > -17, rf = U.uRoof.value; dn ? rf.set(-9, 30, -30, 9) : rf.set(-4.4, 4.4, -7.4, -.5); const set = (l, x, y, z, col, i, d) => { l.position.set(x, y, z); l.color.setHex(col); l.intensity = i; l.distance = d; }, D1 = 1 - (rig.dawn || 0);
+      const c = cam.position, dn = P.y < -.9 && c.x > -4.2 && c.x < 16 && c.z < 3.2 && c.z > -17; roofs(dn ? [[-9, 30, -30, 9]] : this.roof); const set = (l, x, y, z, col, i, d) => { l.position.set(x, y, z); l.color.setHex(col); l.intensity = i; l.distance = d; }, D1 = 1 - (rig.dawn || 0);
       if (dn) { const vs = [1, 2, 3].sort((a, b) => Math.hypot(VALVE[a][0] - c.x, VALVE[a][2] - c.z) - Math.hypot(VALVE[b][0] - c.x, VALVE[b][2] - c.z)); [rig.a, rig.b].forEach((l, i) => { const n = vs[i], v = VALVE[n], ok = SEQ.indexOf(n) < turned(); set(l, v[0] - (n === 1 ? .5 : 0), v[1] + .3, v[2] - (n === 2 ? .5 : n === 3 ? -.5 : 0), ok ? 0x58d08a : 0xff5030, 1.0, 7); }); if (ghost.mode === 'lure') set(rig.c, ghost.pos.x, ghost.pos.y - .5, ghost.pos.z, 0x9fd0c4, 1.5 + G.alert, 5); else set(rig.c, 0, 0, 0, 0, 0, 5); }
+      else if (c.x < -8.2) { const p = G.bag.pow ? 1.5 : 1; set(rig.a, -10.8, 1.95, -2.6, 0xff9a45, 4.2 * fk * p * D1, 9); set(rig.b, -17.0, 1.95, -1.6, 0xff9a45, 3.4 * fk * p * D1, 8); set(rig.c, 0, 0, 0, 0, 0, 5); }
       else { set(rig.a, .4, 2.3, -3.8, 0xff9a45, 5 * fk * D1, 9); set(rig.b, c.x < 7 && c.x > -9 && c.z > -1 ? -4.7 : 10.9, c.x < 7 && c.z > -1 ? 1.9 : 1.45, c.x < 7 && c.z > -1 ? 2.6 : -4.3, 0xff8a3c, 3.4 * fk * D1, 8); if (G.phase >= 23) set(rig.c, 23.4, -.4, -5.1, 0xa9c4cf, 2.2 * D1, 9); else set(rig.c, 0, 0, 0, 0, 0, 5); }
-      D.lampH.rotation.z = Math.sin(t * .9) * .03; D.lampB.rotation.z = Math.sin(t * 1.1) * .06;
+      D.lampH.rotation.z = Math.sin(t * .9) * .03; D.lampW.rotation.z = Math.sin(t * .8) * .04; D.lampN.rotation.z = Math.sin(t * .7 + 1) * .04; D.lampB.rotation.z = Math.sin(t * 1.1) * .06;
     },
     dynamics(dt) {
+      if (G.lk) { G.lk = Math.min(1, G.lk + dt * 1.6); D.ldoor.rotation.y = -1.9 * ease(G.lk); }
       if (G.eng) { G.eng = Math.min(1, G.eng + dt * .6); D.eng.rotation.y = 1.7 * ease(G.eng); } if (G.steel) G.steel = Math.min(1, G.steel + dt * .7); const s = Math.PI / 2 - 1.75 * ease(G.steel || 0); D.steel.rotation.y += (s - D.steel.rotation.y) * Math.min(1, dt * 8);
       const g = G.phase >= 23 ? 1.6 : (G.cut || 0) / 6 * 1.6; D.gate.position.y += (g - D.gate.position.y) * Math.min(1, dt * 2); W.foam.material.uniforms.t.value = U.uTime.value;
       if (W.foam.visible) W.foam.position.y = U.uWater.value + .05; const b = D.boat; b.position.set(-6, U.uWater.value + Math.sin(U.uTime.value * .9) * .02, 9.9); b.rotation.set(Math.sin(U.uTime.value * .8) * .03, .04, Math.sin(U.uTime.value * .6) * .02);

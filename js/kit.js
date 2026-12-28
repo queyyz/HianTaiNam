@@ -1,7 +1,8 @@
 // The building kit every chapter shares: planks, walls, roofs, jars, palms, lanterns, the boat; and the weather.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { std, flood, U, TIERS } from './gfx.js';
+import { std, flood, tex, U, TIERS } from './gfx.js';
+import { PROPS } from './props.js';
 
 let seed = 7; export const R = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
 let MATS; const mats = () => MATS ||= {
@@ -10,14 +11,22 @@ let MATS; const mats = () => MATS ||= {
       clay: std('mud', { color: 0xc98a5c, side: THREE.DoubleSide }, { stain: 0 }), cloth: flood(new THREE.MeshStandardMaterial({ color: 0x55523f, roughness: 1, side: THREE.DoubleSide })),
       leaf: flood(new THREE.MeshStandardMaterial({ color: 0x1c2a16, roughness: .8, side: THREE.DoubleSide }), { stain: 0, vert: 'transformed.x+=sin(uTime*1.3+position.z)*.05*max(0.,position.y-1.);' }),
       shirt: flood(new THREE.MeshStandardMaterial({ color: 0x92958f, roughness: 1 }), { stain: 0 }), paper: flood(new THREE.MeshStandardMaterial({ color: 0xb4ad98, roughness: 1, side: THREE.DoubleSide }), { stain: 0 }), shade: flood(new THREE.MeshStandardMaterial({ color: 0x161a20, roughness: 1 }), { stain: 0 }), skin: flood(new THREE.MeshStandardMaterial({ color: 0x414d46, roughness: .85 }), { stain: 0 }),
+      // painted and bare-metal odds and ends share two materials; their colour is in the vertices
+      flat: flood(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62, normalMap: tex('paint_n'), normalScale: new THREE.Vector2(.35, .35), side: THREE.DoubleSide }), { stain: 0 }),
+      metal: flood(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .42, metalness: .55, normalMap: tex('rust_n'), normalScale: new THREE.Vector2(.35, .35), side: THREE.DoubleSide }), { stain: 0 }),
+      glass: flood(new THREE.MeshStandardMaterial({ color: 0x9db5ab, roughness: .08, transparent: true, opacity: .28, side: THREE.DoubleSide, depthWrite: false }), { stain: 0 }),
       hair: flood(new THREE.MeshStandardMaterial({ color: 0x0b0908, roughness: .35, side: THREE.DoubleSide }), { stain: 0 }),
     };
 
+const TINT = { cream: ['flat', 0x7a7566], black: ['flat', 0x17181a], red: ['flat', 0x6a1d16], blue: ['flat', 0x24394a], green: ['flat', 0x33493c], straw: ['flat', 0x57492c], tin: ['metal', 0x6d7171], brass: ['metal', 0x7a5b27] };
 export class Kit {
   constructor(scene, s) { seed = s; this.parent = scene; this.scene = new THREE.Group(); scene.add(this.scene); this.parts = {}; this.cols = []; this.floors = []; this.dyn = {}; this.mats = mats(); }
   dispose() { this.parent.remove(this.scene); const keep = new Set(Object.values(this.mats)); this.scene.traverse(o => { if (!o.geometry) return; o.geometry.dispose(); if (!keep.has(o.material)) { if (o.material.map?.isCanvasTexture) o.material.map.dispose(); o.material.dispose(); } }); }
   // ---- builders
-  put(mat, g) { (this.parts[mat] ||= []).push(g.index ? g.toNonIndexed() : g); }
+  put(mat, g) {
+    if (g.index) g = g.toNonIndexed(); const t = TINT[mat]; if (t) { const c = new THREE.Color(t[1]), n = g.attributes.position.count, a = new Float32Array(n * 3), k = R(.86, 1.1); for (let i = 0; i < n; i++) a.set([c.r * k, c.g * k, c.b * k], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); mat = t[0]; }
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k); (this.parts[mat] ||= []).push(g);
+  }
   /** box whose wood grain follows its longest side */
   box(mat, cx, cy, cz, sx, sy, sz, { rx = 0, ry = 0, rz = 0, s = 1.5 } = {}) {
     const g = new THREE.BoxGeometry(sx, sy, sz), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, S = [sx, sy, sz], o = [R(), R()];
@@ -32,8 +41,9 @@ export class Kit {
     const h = y1 - y0, g = new THREE.CylinderGeometry(r1, r0, h, seg, 1), uv = g.attributes.uv, a = R(); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * h / 1.5 + a, uv.getX(i) * r0 * 4);
     if (rx || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz))); g.translate(x, (y0 + y1) / 2, z); this.put(mat, g);
   }
-  jar(x, y, z, k = 1) { const pts = [[0, 0], [.24, 0], [.36, .16], [.43, .38], [.41, .6], [.30, .76], [.27, .80], [.33, .86], [.30, .87], [.24, .8], [.24, .5], [0, .45]].map(p => new THREE.Vector2(p[0] * k, p[1] * k)); const g = new THREE.LatheGeometry(pts, 20); g.translate(x, y, z); this.put('clay', g); this.col(x - .36 * k, x + .36 * k, z - .36 * k, z + .36 * k, y, y + .86 * k); }
-  col(x0, x1, z0, z1, y0 = -3, y1 = 4, tag) { const c = { x0, x1, z0, z1, y0, y1, on: true, tag }; this.cols.push(c); return c; }
+  jar(x, y, z, k = 1, lid = false) { this.at(x, y, z, R(0, 6), () => this.bigJar(1, lid), k); this.col(x - .36 * k, x + .36 * k, z - .36 * k, z + .36 * k, y, y + .86 * k); }
+  col(x0, x1, z0, z1, y0 = -3, y1 = 4, tag) { const c = { x0, x1, z0, z1, y0, y1, on: true, tag, rail: Math.min(x1 - x0, z1 - z0) < .22 && y1 - y0 >= .9 && y1 > .85 && y1 <= 1.35 }; this.cols.push(c); // a rail cannot be stepped over from a bench beside it
+    return c; }
   floor(x0, x1, z0, z1, y, tag) { const f = { x0, x1, z0, z1, y, tag }; this.floors.push(f); return f; }
   /** solid piece of furniture: blocks from the side, and can be stood on */
   solid(x0, x1, z0, z1, y0, y1) { this.col(x0, x1, z0, z1, y0, y1 - .02); this.floor(x0, x1, z0, z1, y1, 'isle'); }
@@ -70,15 +80,15 @@ export class Kit {
     const n = 9, L = Math.hypot(z1 - z0, y1 - y0), a = Math.atan2(y1 - y0, z1 - z0); for (let i = 0; i <= n; i++) this.box('dark', x0 + .1 + (x1 - x0 - .2) * i / n, (y0 + y1) / 2 - .09, (z0 + z1) / 2, .06, .11, L, { rx: -a });
     for (const t of [.12, .5, .88]) this.box('dark', (x0 + x1) / 2, y0 + (y1 - y0) * t - .045, z0 + (z1 - z0) * t, x1 - x0, .045, .06);
   }
-  flush() { for (const [m, gs] of Object.entries(this.parts)) { for (const g of gs) for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); const o = new THREE.Mesh(mergeGeometries(gs), this.mats[m]); o.castShadow = o.receiveShadow = true; o.name = m; this.scene.add(o); } this.parts = {}; }
+  flush() { for (const [m, gs] of Object.entries(this.parts)) { const o = new THREE.Mesh(mergeGeometries(gs), this.mats[m]); o.castShadow = m !== 'glass'; o.receiveShadow = true; o.name = m; this.scene.add(o); } this.parts = {}; }
   group(name, x, y, z, fn) { const keep = this.parts; this.parts = {}; fn(); const g = new THREE.Group(); for (const [m, gs] of Object.entries(this.parts)) { const o = new THREE.Mesh(mergeGeometries(gs), this.mats[m]); o.castShadow = o.receiveShadow = true; g.add(o); } this.parts = keep; g.position.set(x, y, z); this.scene.add(g); return this.dyn[name] = g; }
   canvas(w, h, draw, worldW, x, y, z, ry = 0, o = {}) {
     const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(worldW, worldW * h / w), flood(new THREE.MeshStandardMaterial({ map: t, color: o.tint ?? 0xa39f92, roughness: .9, transparent: !!o.alpha, polygonOffset: true, polygonOffsetFactor: -2 }), { stain: 0 })); m.position.set(x, y, z); m.rotation.set(o.rx || 0, ry, o.rz || 0, 'YXZ'); m.receiveShadow = true; this.scene.add(m); return m;
   }
   lantern(n, x, y, z) {
-    this.group(n, x, y, z, () => { this.cyl('iron', 0, -.5, 0, 0, .004); this.cyl('iron', 0, -.56, -.5, 0, .07, .03, 12); this.cyl('iron', 0, -.84, -.78, 0, .08, .075, 12); for (const a of [0, 1.57, 3.14, 4.71]) this.cyl('iron', Math.cos(a) * .068, -.78, -.55, Math.sin(a) * .068, .004); });
-    const f = new THREE.Mesh(new THREE.SphereGeometry(.026, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1.1) })); f.scale.y = 1.7; f.position.y = -.68; this.dyn[n].add(f); return this.dyn[n];
+    this.group(n, x, y, z, () => this.lampOil());
+    const f = new THREE.Mesh(new THREE.SphereGeometry(.026, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1.1) })); f.scale.set(.6, 1.5, .6); f.position.y = -.665; this.dyn[n].add(f); return this.dyn[n];
   }
   bulb(x, y, z, r, g, b, s = .02) { const m = new THREE.Mesh(new THREE.SphereGeometry(s, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) })); m.position.set(x, y, z); this.scene.add(m); return m; }
   leaf(n, w, h, mat = 'paint') { this.group(n, 0, 0, 0, () => { for (let i = 0; i < 5; i++) this.box(mat, w * (i + .5) / 5, h / 2, 0, w / 5 - .006, h, .035); for (const y of [.35, h / 2, h - .3]) this.box('dark', w / 2, y, .03, w - .02, .1, .03); }); return this.dyn[n]; }
@@ -104,13 +114,14 @@ export class Kit {
   glow(text, x, y, z, ry, h = .5, color = '#9fe0b0', k = .5) { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = color; g.font = '700 104px Sarabun'; g.textAlign = 'center'; g.fillText(text, 64, 96); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(h, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, color: new THREE.Color(k, k, k) })); m.position.set(x, y, z); m.rotation.y = ry; m.renderOrder = 6; this.scene.add(m); return m; }
   boat() { this.group('boat', 0, 0, 0, () => { const N = 22, L = 4.4, g = new THREE.PlaneGeometry(1, 1, N, 10), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const u = p.getX(i) + .5, v = p.getY(i) * 2, e = Math.pow(Math.sin(Math.min(Math.max(u, .015), .985) * Math.PI), .55), a = v * 1.45, w = .56 * e; p.setXYZ(i, (u - .5) * L, .30 - Math.cos(a) * .42 * (.55 + .45 * e) + Math.pow(Math.abs(u - .5) * 2, 3) * .22, Math.sin(a) * w); uv.setXY(i, u * 3, v * .6); } g.computeVertexNormals(); this.mats.hull ||= std('wood', { side: THREE.DoubleSide }, { stain: 0 }); this.put('hull', g); for (const x of [-1.2, .1, 1.3]) this.box('wood', x, .2, 0, .24, .03, x ? .92 : 1); this.box('wood', .5, .27, .2, 1.7, .03, .05, { ry: .12 }); this.box('wood', 1.4, .28, .31, .4, .02, .14, { ry: .12 }); }); return this.dyn.boat; }
 }
+Object.assign(Kit.prototype, PROPS);
 export class Weather {
   constructor(scene, tier) { this.scene = scene; this.rain(tier); this.dust(); }
   rain(tier) {
     const old = this.rainM; if (old) { this.scene.remove(old); old.geometry.dispose(); }
     const n = TIERS[tier].rain, p = new Float32Array(n * 6), e = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const x = Math.random(), y = Math.random(), z = Math.random(); p.set([x, y, z, x, y, z], i * 6); e[i * 2 + 1] = 1; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1));
-    this.rainM = new THREE.LineSegments(g, old?.material ?? new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U }, vertexShader: `attribute float e; uniform float uTime,uWater,uFlash,uTI; uniform vec4 uRoof; uniform vec3 uTP,uTD; varying float a; void main(){ vec3 S=vec3(18.,9.,18.); vec3 o=cameraPosition-S*.5; vec3 q=position*S; q.y-=uTime*(10.+position.x*3.); q.x-=uTime*.9; q=mod(q-o,S)+o; bool roof=q.x>uRoof.x&&q.x<uRoof.y&&q.z>uRoof.z&&q.z<uRoof.w&&q.y<4.8; q+=e*vec3(.018,.22,0.); vec3 d=q-uTP; float l=length(d); float c=smoothstep(.80,.96,dot(d/l,uTD))*uTI/(1.+l*l*.12); float near=smoothstep(.9,3.2,distance(q,cameraPosition)); a=near*((roof||q.y<uWater)?0.:(.030+c*.34+uFlash*.22)); gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); }`, fragmentShader: 'varying float a; void main(){ if(a<.002) discard; gl_FragColor=vec4(vec3(.62,.72,.78),a); }' })); this.rainM.frustumCulled = false; this.rainM.renderOrder = 6; this.scene.add(this.rainM);
+    this.rainM = new THREE.LineSegments(g, old?.material ?? new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U }, vertexShader: `attribute float e; uniform float uTime,uWater,uFlash,uTI; uniform vec4 uRoof[6]; uniform vec3 uTP,uTD; varying float a; void main(){ vec3 S=vec3(18.,9.,18.); vec3 o=cameraPosition-S*.5; vec3 q=position*S; q.y-=uTime*(10.+position.x*3.); q.x-=uTime*.9; q=mod(q-o,S)+o; bool roof=false; for(int i=0;i<6;i++){ vec4 r=uRoof[i]; if(q.x>r.x&&q.x<r.y&&q.z>r.z&&q.z<r.w&&q.y<4.8) roof=true; } q+=e*vec3(.018,.22,0.); vec3 d=q-uTP; float l=length(d); float c=smoothstep(.80,.96,dot(d/l,uTD))*uTI/(1.+l*l*.12); float near=smoothstep(.9,3.2,distance(q,cameraPosition)); a=near*((roof||q.y<uWater)?0.:(.030+c*.34+uFlash*.22)); gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); }`, fragmentShader: 'varying float a; void main(){ if(a<.002) discard; gl_FragColor=vec4(vec3(.62,.72,.78),a); }' })); this.rainM.frustumCulled = false; this.rainM.renderOrder = 6; this.scene.add(this.rainM);
   }
   dust() {
     const n = 260, p = new Float32Array(n * 3).map(() => Math.random()), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));

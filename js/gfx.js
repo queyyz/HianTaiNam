@@ -11,9 +11,10 @@ export const TIERS = {
 export const U = {
   uTime: { value: 0 }, uWater: { value: -0.22 }, uMurk: { value: 1.35 },
   uTP: { value: new THREE.Vector3() }, uTD: { value: new THREE.Vector3(0, 0, -1) }, uTI: { value: 1 },
-  uSky: { value: new THREE.Color().setRGB(.0055, .0085, .0115) }, uFlash: { value: 0 }, uRoof: { value: new THREE.Vector4(-4.5, 8.5, -8.1, 6.6) }, // x0,x1,z0,z1 kept dry from rain
+  uSky: { value: new THREE.Color().setRGB(.0055, .0085, .0115) }, uFlash: { value: 0 }, uRoof: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, // x0,x1,z0,z1 of every roof: kept dry from rain
   uRip: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, -99, 0)) },
 };
+export const roofs = list => U.uRoof.value.forEach((v, i) => list[i] ? v.set(...list[i]) : v.set(0, 0, 0, 0));
 const loader = new THREE.TextureLoader();
 const texCache = {};
 export function tex(name, srgb) {

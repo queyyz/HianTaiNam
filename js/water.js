@@ -6,14 +6,14 @@ import { U, tex, TIERS } from './gfx.js';
 const shader = {
   name: 'Flood', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, nm: { value: null }, uMirror: { value: 1 }, uRain: { value: 1 } },
   vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv4; varying vec3 vWP; void main(){ vUv4=textureMatrix*vec4(position,1.); vWP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vWP,1.); }`,
-  fragmentShader: /* glsl */`uniform sampler2D tDiffuse,nm; uniform float uMirror,uTime,uTI,uRain,uFlash; uniform vec3 uTP,uTD,uSky; uniform vec4 uRip[12],uRoof; varying vec4 vUv4; varying vec3 vWP;
+  fragmentShader: /* glsl */`uniform sampler2D tDiffuse,nm; uniform float uMirror,uTime,uTI,uRain,uFlash; uniform vec3 uTP,uTD,uSky; uniform vec4 uRip[12],uRoof[6]; varying vec4 vUv4; varying vec3 vWP;
     float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
     vec2 drops(vec2 p){ vec2 n=vec2(0.); for(int k=0;k<2;k++){ vec2 q=p*(3.1+float(k)*1.7)+float(k)*7.3; vec2 i=floor(q),f=fract(q)-.5; float r=h(i); float t=fract(uTime*(.8+r*.5)+r*9.); vec2 o=(vec2(h(i+3.1),h(i+9.7))-.5)*.5; vec2 d=f-o; float l=length(d);
         float w=sin((l-t*.45)*58.)*exp(-abs(l-t*.45)*22.)*(1.-t); n+=d/(l+.001)*w; } return n; }
     void main(){
       vec2 p=vWP.xz; vec3 V=cameraPosition-vWP; float dist=length(V); V/=dist;
       vec2 a=texture2D(nm,p*.11+uTime*vec2(.011,.006)).xy+texture2D(nm,p*.27-uTime*vec2(.009,.015)).xy-1.;
-      bool roof=p.x>uRoof.x&&p.x<uRoof.y&&p.y>uRoof.z&&p.y<uRoof.w; vec2 n=a*(roof?.17:.26);
+      bool roof=false; for(int i=0;i<6;i++){ vec4 r=uRoof[i]; if(p.x>r.x&&p.x<r.y&&p.y>r.z&&p.y<r.w) roof=true; } vec2 n=a*(roof?.17:.26);
       if(!roof) n+=drops(p)*.20*uRain*exp(-dist*.10);
       for(int i=0;i<12;i++){ vec4 r=uRip[i]; float t=uTime-r.z; if(t<0.||t>4.) continue; vec2 d=p-r.xy; float l=length(d); float R=t*.85; float w=sin((l-R)*26.)*exp(-abs(l-R)*5.5)*exp(-t*1.1)*r.w; n+=d/(l+.02)*w; }
       if(cameraPosition.y<vWP.y){ vec3 q=normalize(vec3(n.x*2.,-1.,n.y*2.)); float g=pow(max(dot(q,V),0.),3.); gl_FragColor=vec4(vec3(.006,.013,.011)*(.6+g)+vec3(.05,.07,.05)*uTI*exp(-dist*.5)*g+vec3(.05,.07,.08)*uFlash*g,.86); return; } // the surface seen from below
