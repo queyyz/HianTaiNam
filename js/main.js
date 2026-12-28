@@ -6,6 +6,7 @@ import { Ghost } from './ghost.js';
 import { Sound } from './audio.js';
 import { makeScares } from './scares.js';
 import { LINES, WHO } from './script.js';
+import { makeBag } from './bag.js';
 import { chapter1 } from './ch1.js';
 import { chapter2 } from './ch2.js';
 import { chapter3 } from './ch3.js';
@@ -17,7 +18,7 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('namkhu
 // the checkpoint lives in memory; storage is only a copy, because it may be blocked or full
 const SPAWNS = {}; // filled from the chapters; only these phases are checkpoints
 let ck; const save = { get() { if (ck === undefined) { const s = store.get('save', null); ck = s && SPAWNS[s.phase] ? { phase: s.phase, answered: !!s.answered, bag: { ...s.bag } } : null; } return ck; }, set(v) { ck = v; store.set('save', v); } };
-const opt = Object.assign({ vol: .9, bright: 1.15, sens: 1, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, q: coarse ? 'low' : 'high' }, store.get('opt', {}));
+const opt = Object.assign({ mark: true, vol: .9, bright: 1.15, sens: 1, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, q: coarse ? 'low' : 'high' }, store.get('opt', {}));
 if (!TIERS[opt.q]) opt.q = 'mid';
 if (coarse) document.body.classList.add('touch');
 
@@ -49,7 +50,7 @@ function runLines() {
 function hush() { const cut = [talk, ...G.lines]; G.lines.length = 0; talk = null; for (const l of cut) l?.res(false); try { snd.now?.stop(); } catch { } $('sub').className = ''; subT = 0; }
 // ---------- goals
 const goalOf = () => L.goalNow?.(G.phase) ?? L.goals[G.phase];
-function goal() { const g = goalOf(); $('goal').textContent = g ? g[0] : ''; $('goal').style.opacity = 1; G.goalT = G.t; G.hinted = false; }
+let bag; function goal() { bag?.goal(); }
 // ---------- chapters and phases. A phase can be entered live or restored from a save.
 const chapterOf = n => n < 10 || n === 30 ? 1 : n < 20 ? 2 : 3; let chapters;
 function load(id) {
@@ -62,7 +63,7 @@ function setPhase(n, restore) {
     for (const g of cast) { g.off(); g.m = null; } S.reset(); G.dark = 0; G.alert = 0; G.wp = null; G.hole = G.cut = G.shake = G.face = 0; G.hs = null; P.air = 1; P.sunk = false; G.bub = 0; L.restore(n);
     const s = SPAWNS[n]; P.pos.set(s[0], 2, s[1]); P.yaw = s[2]; P.pitch = 0; const y = s[3] ?? 9; ground(y); P.y = P.pos.y = P.eyeY = P.surf ?? 0; P.vy = P.sx = P.sz = P.speed = 0; P.depth = Math.max(0, U.uWater.value - P.y); P.on = true;
     for (const k of Object.keys(G.ev)) { const m = /^p(\d+)/.exec(k); if (m && +m[1] >= n) delete G.ev[k]; }
-    L.restored?.(n);
+    L.restored?.(n); bag?.reset();
   }
   goal();
 }
@@ -104,11 +105,13 @@ function die(why, who = ghost) {
   $('deadTip').textContent = why; G.cine = dt => { G.dieT += dt; const t = G.dieT; S.stick(who, lerp(.95, .37, clamp(t * 4.5, 0, 1)) - .03 * Math.sin(t * 9), Math.min(1, .25 + t * 4)); film.f.red.value = clamp((t - .5) * .5, 0, .35); if (t > .75) { const d = sunk ? .35 : 2.6; cam.position.y -= dt * d; cam.updateMatrixWorld(); if (cam.position.y < U.uWater.value) film.f.under.value = 1; } if (t > 1.5) film.f.fade.value = clamp(1 - (t - 1.5) * 1.3, 0, 1); if (t > 2.5) { G.cine = null; G.play = false; who.off(); unlock(); show('dead'); } };
 }
 // ---------- her mind. A chapter gives nav: { room(p), doors: [{a,b,x,z,nx,nz}], wander: {room: [[x,z]...]} }; nx,nz points from a to b
-function route(from, to) {
-  const { room, doors } = L.nav, a = room(from), b = room(to); if (a === b || !a || !b) return to; const seen = { [a]: null }, q = [a];
+function route(from, to, nav = L.nav) {
+  const { room, doors } = nav, a = room(from), b = room(to); if (a === b || !a || !b) return to; const seen = { [a]: null }, q = [a];
   while (q.length && !(b in seen)) { const r = q.shift(); for (const d of doors) { const n = d.a === r ? d.b : d.b === r ? d.a : null; if (n && !(n in seen)) { seen[n] = [r, d]; q.push(n); } } } if (!(b in seen)) return to;
   let r = b; while (seen[r][0] !== a) r = seen[r][0]; const d = seen[r][1], s = d.a === a ? 1 : -1, near = Math.abs((from.x - d.x) * d.nz) + Math.abs((from.z - d.z) * d.nx) < .3; return near ? V(d.x + d.nx * .5 * s, 0, d.z + d.nz * .5 * s) : V(d.x - d.nx * .35 * s, 0, d.z - d.nz * .35 * s);
 }
+/** where a mark for that spot belongs: on it, or on the next doorway along the way there */
+function way(x, y, z, nav) { const t = route(P.pos, V(x, 0, z), nav); return t.x === x && t.z === z ? [x, y, z] : [t.x, P.y + 1.35, t.z]; }
 function wander() { if (!G.wp || G.t > G.wpT || Math.hypot(G.wp.x - ghost.pos.x, G.wp.z - ghost.pos.z) < .5) { G.wpT = G.t + 14; const ks = L.nav.odds || Object.keys(L.nav.wander), r = L.nav.wander[ks[Math.random() * ks.length | 0]], p = r[Math.random() * r.length | 0]; G.wp = V(p[0], 0, p[1]); } return G.wp; }
 /** nothing solid between her and you */
 const reachable = p => clear(V(P.pos.x, P.y + 1, P.pos.z), V(p.x, P.y + 1, p.z));
@@ -173,12 +176,13 @@ function lights(dt) {
 }
 const ease = x => x * x * (3 - 2 * x);
 // ---------- screens
-const sheets = ['load', 'title', 'cards', 'paper', 'lock', 'pause', 'dead', 'end']; let open = 'load';
-function show(id) { open = id; for (const s of sheets) { $(s).classList.toggle('show', s === id); $(s).inert = s !== id; } const inGame = !id; $('hud').hidden = !(G.play && (inGame || id === 'paper' || id === 'lock')); $('touch').hidden = !(coarse && G.play && inGame); if (id) { for (const k in key) key[k] = false; stick.x = stick.y = 0; useHeld = false; } }
+const sheets = ['load', 'title', 'cards', 'paper', 'lock', 'bag', 'pause', 'dead', 'end']; let open = 'load', paperBack = null, dropTouch = () => { };
+const frozen = () => open === 'pause' || open === 'bag' || open === 'paper' && !!paperBack; // voices, rain and clocks all stop; a paper read on the spot only stops the danger
+function show(id) { open = id; for (const s of sheets) { $(s).classList.toggle('show', s === id); $(s).inert = s !== id; } const inGame = !id; $('hud').hidden = !(G.play && (inGame || id === 'paper' && !paperBack || id === 'lock')); $('touch').hidden = !(coarse && G.play && inGame); if (id) { for (const k in key) key[k] = false; stick.x = stick.y = 0; useHeld = tapped = false; G.hold = 0; dropTouch(); } $('sub').style.visibility = id && id !== 'pause' && frozen() ? 'hidden' : ''; }
 function lockMouse() { if (coarse) return; lockAt = performance.now(); try { const r = $('view').requestPointerLock(); r?.catch?.(() => { }); } catch { noLock = true; } } function unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
-let paperT = 0; function paper(html) { $('paper').firstElementChild.innerHTML = html; paperT = performance.now(); unlock(); show('paper'); snd.play('click', { v: .3, rate: .5 }); }
+let paperT = 0; function paper(html, then) { paperBack = then || null; $('paper').firstElementChild.innerHTML = html; paperT = performance.now(); unlock(); show('paper'); if (!then) snd.play('click', { v: .3, rate: .5 }); }
 $('paper').onclick = () => { if (performance.now() - paperT > 350) back(); };
-function back() { show(null); lockMouse(); }
+function back() { if (open === 'paper' && paperBack) { const f = paperBack; paperBack = null; return f(); } show(null); if (!document.hidden && !turned.matches) snd.wake(); lockMouse(); }
 const dial = [0, 0, 0], TH = '๐๑๒๓๔๕๖๗๘๙'; dial.forEach((_, i) => { const d = document.createElement('div'), b = document.createElement('b'), mk = (t, s, l) => { const e = document.createElement('button'); e.textContent = t; e.setAttribute('aria-label', `${l}หลักที่ ${i + 1}`); e.onclick = () => { dial[i] = (dial[i] + s + 10) % 10; b.textContent = TH[dial[i]]; snd.play('click', { v: .5 }); }; return e; }; b.textContent = TH[0]; d.append(mk('▲', 1, 'เพิ่ม'), b, mk('▼', -1, 'ลด')); $('dials').append(d); });
 let lk = null; function lockOpen(code, title, done) { lk = { code, done }; dial.fill(0); document.querySelectorAll('#dials b').forEach(b => b.textContent = TH[0]); $('lockT').textContent = title; unlock(); show('lock'); }
 $('lockTry').onclick = () => { if (dial.join('') === lk.code) { back(); lk.done(); } else { snd.play('knock', { v: .35, rate: 2.4 }); $('lock').classList.remove('no'); void $('lock').offsetWidth; $('lock').classList.add('no'); } }; $('lockX').onclick = back;
@@ -187,7 +191,7 @@ $('resume').onclick = () => { snd.wake(); if (G.play) back(); else show('title')
 document.querySelector('.opt').onclick = () => { $('pTitle').textContent = 'ตั้งค่า'; $('toTitle').hidden = true; show('pause'); };
 $('again').onclick = () => { begin(save.get()?.phase || 0); }; $('replay').onclick = () => toTitle(); $('redo').onclick = () => begin(23);
 const saveOpt = () => { store.set('opt', opt); snd.setVol(opt.vol); film.f.bright.value = opt.bright; document.querySelectorAll('#sQ button').forEach(b => { b.classList.toggle('on', b.dataset.q === opt.q); b.setAttribute('aria-pressed', b.dataset.q === opt.q); }); };
-for (const [id, k] of [['sVol', 'vol'], ['sBri', 'bright'], ['sSen', 'sens']]) { $(id).value = opt[k]; $(id).oninput = e => { opt[k] = +e.target.value; saveOpt(); }; } $('sFla').checked = opt.calm; $('sFla').onchange = e => { opt.calm = e.target.checked; saveOpt(); };
+for (const [id, k] of [['sVol', 'vol'], ['sBri', 'bright'], ['sSen', 'sens']]) { $(id).value = opt[k]; $(id).oninput = e => { opt[k] = +e.target.value; saveOpt(); }; } $('sMark').checked = opt.mark; $('sMark').onchange = e => { opt.mark = e.target.checked; saveOpt(); }; $('sFla').checked = opt.calm; $('sFla').onchange = e => { opt.calm = e.target.checked; saveOpt(); };
 document.querySelectorAll('#sQ button').forEach(b => b.onclick = () => { opt.q = b.dataset.q; film.scale = 1; film.setTier(opt.q); water.build(opt.q); weather.rain(opt.q); torch.shadow.mapSize.setScalar(TIERS[opt.q].shadow); torch.shadow.map?.dispose(); torch.shadow.map = null; saveOpt(); });
 let titleT = 0; function toTitle() { hush(); G.timers.length = 0; G.play = false; G.cine = null; G.dead = false; choice(null); const s = save.get(); $('cont').hidden = !s || !(s.phase || Object.keys(s.bag).length); G.bag = {}; dawn(0); weather.rainM.visible = true; setPhase(0, true); ghost.show('title', -2.2, U.uWater.value - .12, 8.6, 2.2); film.f.fade.value = 0; chapterList(); film.f.under.value = film.f.red.value = 0; ghost.hand.visible = false; titleT = 0; save.set(s); show('title'); unlock(); }
 function begin(n, resume) { G.answered = n ? !!save.get()?.answered : false; G.play = true; G.bag = (n || resume) && save.get()?.bag ? { ...save.get().bag } : {}; if (!n) { G.ev = {}; G.fails = 0; } restart(n); show(null); lockMouse(); }
@@ -205,10 +209,10 @@ $('start').onclick = () => { save.set(null); cards(CARDS[0], () => begin(0)); };
 $('cards').onclick = () => { if (performance.now() - cardT < 350) return; cardT = performance.now(); if (++card < deck.length) $('cards').firstElementChild.textContent = deck[card]; else { const f = after2; after2 = null; f?.(); } };
 document.querySelectorAll('#choice button').forEach(b => b.onclick = () => answer(+b.dataset.a));
 // ---------- input
-addEventListener('keydown', e => { if (e.code === 'Tab' && !open) e.preventDefault(); if (e.repeat) return; if (open === 'cards' && (e.code === 'Space' || e.code === 'Enter')) return $('cards').click(); if (open === 'paper' && ['KeyE', 'Escape', 'Space', 'Enter'].includes(e.code)) return back(); if (open === 'lock' && e.code === 'Escape') return back(); if (open) return; key[e.code] = true; if (e.code === 'KeyE') press(); if (e.code === 'KeyF') lamp(); if (G.ask && (e.code === 'Digit1' || e.code === 'Digit2')) answer(e.code === 'Digit1' ? 1 : 0); if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
+addEventListener('keydown', e => { const own = open === 'bag' || open === 'paper' && !!paperBack; if (G.play && (!open || own) && (e.code === 'Tab' || own && e.code.startsWith('Arrow'))) e.preventDefault(); if (e.repeat) return; if (open === 'cards' && (e.code === 'Space' || e.code === 'Enter')) return $('cards').click(); if (open === 'paper' && (['KeyE', 'Escape', 'Space', 'Enter'].includes(e.code) || own && ['Tab', 'KeyI'].includes(e.code))) { e.preventDefault(); return back(); } if (open === 'lock' && e.code === 'Escape') return back(); if (open === 'bag') return bag.keyDown(e.code); if (open) return; if (e.code === 'Tab' || e.code === 'KeyI') return bag.open(); key[e.code] = true; if (e.code === 'KeyE') press(); if (e.code === 'KeyF') lamp(); if (G.ask && (e.code === 'Digit1' || e.code === 'Digit2')) answer(e.code === 'Digit1' ? 1 : 0); if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
 addEventListener('keyup', e => { key[e.code] = false; if (e.code === 'KeyE') useHeld = false; });
 addEventListener('storage', e => { if (e.key === 'namkhuen.save' && !G.play) ck = undefined; }); // played further in another tab
-addEventListener('blur', () => { for (const k in key) key[k] = false; useHeld = false; stick.x = stick.y = 0; }); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); snd.hold(); } else if (!turned.matches && (open !== 'pause' || !G.play)) snd.wake(); });
+addEventListener('blur', () => { for (const k in key) key[k] = false; useHeld = false; stick.x = stick.y = 0; }); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); snd.hold(); } else if (!turned.matches && !(G.play && frozen())) snd.wake(); });
 for (const n of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(n, () => snd.nudge(), true); // iOS can stop the sound at any time; the next touch brings it back
 let lockErr = 0; document.addEventListener('pointerlockerror', () => { if (++lockErr > 1) noLock = true; }); // embedded pages may forbid it: then drag to look
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { lockErr = 0; noLock = false; } else if (performance.now() - lockAt > 1500 && G.play && !open && !G.cine) pause(); });
@@ -217,8 +221,9 @@ addEventListener('mousemove', e => { if (document.pointerLockElement) look(clamp
 $('view').addEventListener('mousedown', e => { if (coarse || open || !G.play) return; if (!document.pointerLockElement) return lockMouse(); if (e.button === 0) press(); }); addEventListener('mouseup', () => { useHeld = false; }); addEventListener('contextmenu', e => e.preventDefault());
 function lamp() { P.on = !P.on; snd.play('click', { v: .7 }); }
 { let mv = null, lk = null; const v = $('view'), st = $('stick'), nub = st.firstElementChild, home = () => { st.style.left = st.style.top = ''; nub.style.transform = ''; };
+  dropTouch = () => { mv = lk = null; home(); };
   v.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || open || !G.play) return; try { v.setPointerCapture(e.pointerId); } catch { } if (e.clientX < innerWidth * .42 && !mv) { mv = { id: e.pointerId, x: e.clientX, y: e.clientY }; st.style.left = e.clientX + 'px'; st.style.top = e.clientY + 'px'; } else if (!lk) lk = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
-  v.addEventListener('pointermove', e => { if (mv?.id === e.pointerId) { let x = (e.clientX - mv.x) / 52, y = (e.clientY - mv.y) / 52; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = Math.abs(x) < .12 ? 0 : x; stick.y = Math.abs(y) < .12 ? 0 : -y; nub.style.transform = `translate(${x * 40}px,${y * 40}px)`; } else if (lk?.id === e.pointerId) { look(e.clientX - lk.x, e.clientY - lk.y, .0052); lk.x = e.clientX; lk.y = e.clientY; } });
+  v.addEventListener('pointermove', e => { if (open) return; if (mv?.id === e.pointerId) { let x = (e.clientX - mv.x) / 52, y = (e.clientY - mv.y) / 52; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = Math.abs(x) < .12 ? 0 : x; stick.y = Math.abs(y) < .12 ? 0 : -y; nub.style.transform = `translate(${x * 40}px,${y * 40}px)`; } else if (lk?.id === e.pointerId) { look(e.clientX - lk.x, e.clientY - lk.y, .0052); lk.x = e.clientX; lk.y = e.clientY; } });
   const up = e => { if (mv?.id === e.pointerId) { mv = null; stick.x = stick.y = 0; home(); } if (lk?.id === e.pointerId) lk = null; }; v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up); v.addEventListener('lostpointercapture', up);
   const u = $('tUse'); u.addEventListener('pointerdown', e => { e.preventDefault(); press(); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) u.addEventListener(n, () => useHeld = false); $('tLamp').onclick = lamp; $('tPause').onclick = pause; }
 function interact(dt) {
@@ -229,19 +234,19 @@ addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.up
 // ---------- the loop
 const timer = new THREE.Timer(); timer.connect(document); let slow = 0, frames = 0;
 function tick(dt) {
-  U.uTime.value += dt; const paused = open === 'pause' || open === 'paper' || open === 'lock', still = G.play && paused; if (G.play && open !== 'pause') { G.lt += dt; if (still) runLines(); }
+  U.uTime.value += dt; const paused = open === 'pause' || open === 'paper' || open === 'lock' || open === 'bag', still = G.play && paused; if (G.play && !frozen()) { G.lt += dt; if (still) runLines(); }
   if (G.play && !paused) {
     G.t += dt; for (let i = 0; i < G.timers.length; i++) if (G.timers[i].t <= G.t) { const f = G.timers.splice(i--, 1)[0]; f.fn(); }
-    G.fear = Math.max(0, G.fear - dt * .13); water.update(dt); if (G.cine) G.cine(dt); else { move(dt); film.f.fade.value = Math.min(1, film.f.fade.value + dt * .8); if (!G.dead) { if (!G.hinted && goalOf() && G.t - G.goalT > 70) { G.hinted = true; $('goal').textContent = `${goalOf()[0]} (${goalOf()[1]})`; } L.events(dt); if (!G.dead && !G.cine) S.update(dt); } } if (!G.cine && !G.dead) interact(dt); else $('act').hidden = true; runLines(); $('grab').hidden = coarse || !!open || !!G.cine || !!document.pointerLockElement; $('grab').textContent = noLock ? 'ลากเมาส์เพื่อมอง กด E เพื่อใช้' : 'คลิกเพื่อมองไปรอบ ๆ'; if (G.ask) { const k = (G.ask.t - G.t) / G.ask.secs; $('choice').lastElementChild.style.setProperty('--t', k); if (k <= 0) answer(0); }
+    G.fear = Math.max(0, G.fear - dt * .13); water.update(dt); if (G.cine) G.cine(dt); else { move(dt); film.f.fade.value = Math.min(1, film.f.fade.value + dt * .8); if (!G.dead) { L.events(dt); if (!G.dead && !G.cine) S.update(dt); } } if (!G.cine && !G.dead) interact(dt); else $('act').hidden = true; runLines(); $('grab').hidden = coarse || !!open || !!G.cine || !!document.pointerLockElement; $('grab').textContent = noLock ? 'ลากเมาส์เพื่อมอง กด E เพื่อใช้' : 'คลิกเพื่อมองไปรอบ ๆ'; if (G.ask) { const k = (G.ask.t - G.t) / G.ask.secs; $('choice').lastElementChild.style.setProperty('--t', k); if (k <= 0) answer(0); }
     if (!G.dead || G.cine) { cam.rotation.set(P.pitch, P.yaw, Math.sin(P.bob * .5) * .0025); }
   } else if (!G.play) {
     titleT += dt; water.update(dt); film.f.fade.value = Math.min(open === 'title' || open === 'pause' ? 1 : 0, film.f.fade.value + dt * .7); P.on = false; cam.position.set(-4.6 + Math.sin(titleT * .13) * .25, .72 + Math.sin(titleT * .5) * .02, 11.6); cam.rotation.set(.075, -.36 + Math.sin(titleT * .09) * .02, 0); if (ghost.mode === 'title') { const a = titleT * .12; ghost.swim(-1.6 + Math.sin(a) * 1.9, 8.6 + Math.cos(a * 1.7) * .8, .4, dt, .10, water); }
   }
   cam.updateMatrixWorld(); if (!still) { Ghost.look.copy(cam.position); for (const g of cast) g.update(dt); }
-  if (still) fl = 0; lights(still ? 0 : dt); if (!still) L.dynamics(dt); $('air').hidden = !G.play || !L.dive || P.air > .995 || !!G.cine; $('air').firstElementChild.style.transform = `scaleX(${P.air})`; cam.updateMatrixWorld(); film.f.fear.value += (G.fear * (G.play ? 1 : 0) - film.f.fear.value) * Math.min(1, dt * 4);
+  if (still) fl = 0; lights(still ? 0 : dt); if (!still) L.dynamics(dt); $('air').hidden = !G.play || !L.dive || P.air > .995 || !!G.cine; $('air').firstElementChild.style.transform = `scaleX(${P.air})`; cam.updateMatrixWorld(); if (G.play && !still) bag.update(); film.f.fear.value += (G.fear * (G.play ? 1 : 0) - film.f.fear.value) * Math.min(1, dt * 4);
   const out = L.outside(cam.position), who = ghost.root.visible ? ghost : yai; if (!still) snd.frame(cam, { dt, out, fear: G.play ? G.fear : 0, wet: P.depth > .05 || cam.position.y < 0, rush: water.moving ? 1 : 0, hum: G.dead || !G.play || G.cine ? 0 : { hunt: .75, lure: .85, chase: .5, called: .8 }[who.mode] || 0, ghost: who.pos, sunk: cam.position.y < U.uWater.value && !!L.dive && G.play, dry: !!rig.dawn });
 }
-const turned = matchMedia('(orientation:portrait) and (pointer:coarse)'); turned.addEventListener('change', () => { if (turned.matches && G.play) snd.hold(); else if (!document.hidden && (open !== 'pause' || !G.play)) snd.wake(); }); // the turn-your-phone sheet covers everything, so the night waits
+const turned = matchMedia('(orientation:portrait) and (pointer:coarse)'); turned.addEventListener('change', () => { if (turned.matches && G.play) snd.hold(); else if (!document.hidden && !(G.play && frozen())) snd.wake(); }); // the turn-your-phone sheet covers everything, so the night waits
 function frame() { timer.update(); if (turned.matches && G.play) return; const raw = timer.getDelta(), dt = clamp(raw, 0, .05); tick(dt); film.render(scene, cam);
   if (raw > 0 && raw < .5 && !document.hidden) { slow += raw; if (++frames === 90) { const ms = slow / 90 * 1000; if (ms > 27 && film.scale > .56) { film.scale = Math.max(.55, film.scale - .12); film.resize(); } else if (ms < 17.6 && film.scale < 1 && (G.upN = (G.upN || 0) + 1) > 4) { film.scale = Math.min(1, film.scale + .06); film.resize(); G.upN = 0; } frames = slow = 0; } } }
 // ---------- start
@@ -249,9 +254,9 @@ function frame() { timer.update(); if (turned.matches && G.play) return; const r
   const bar = p => $('bar').firstElementChild.style.setProperty('--p', p); bar(.1); await Promise.all(['700 44px Sarabun', '400 24px Sarabun', '700 30px Charm'].map(f => document.fonts.load(f, 'น้ำ๒๑๔').catch(() => { }))); bar(.3);
   let total = 0, done = 0; const M = THREE.DefaultLoadingManager; const ready = new Promise(r => { M.onLoad = r; setTimeout(r, 25000); }); M.onProgress = (u, l, t) => { done = l; total = t; bar(.3 + .6 * done / total); };
   water = new Water(scene, opt.q); weather = new Weather(scene, opt.q); torch.map = tex('torch'); ghost = new Ghost(scene); yai = new Ghost(scene, { who: 'maen' }); cast = [ghost, yai, new Ghost(scene), new Ghost(scene, { who: 'maen' })]; await Promise.all(cast.map(g => g.load()));
-  const E = { THREE, scene, cam, U, V, $, clamp, lerp, ease, opt, film, snd, G, P, key, water, ghost, yai, weather, rig, after, once, say, think, hush, talking: () => !!talk, setPhase, keep, goal, choice, die, route, wander, hunt, push, clear, reachable, paper, lockOpen, flash, dawn, next, cards, finish, load, ground, unlock, answer, world: () => world, chapter: id => chapters[id], show, L: () => L, doubles: cast.slice(2), hunters: [ghost, yai], floorY, blink, lit, creep, stalkTo }; S = E.S = makeScares(E);
-  chapters = { 1: chapter1(E), 2: chapter2(E), 3: chapter3(E) }; for (const c of Object.values(chapters)) Object.assign(SPAWNS, c.spawn); load(1); await ready; saveOpt();
+  const E = { THREE, scene, cam, U, V, $, clamp, lerp, ease, opt, film, snd, G, P, key, water, ghost, yai, weather, rig, after, once, say, think, hush, talking: () => !!talk, setPhase, keep, goal, choice, die, route, wander, hunt, push, clear, reachable, paper, lockOpen, flash, dawn, next, cards, finish, load, ground, unlock, answer, world: () => world, chapter: id => chapters[id], show, L: () => L, doubles: cast.slice(2), hunters: [ghost, yai], floorY, blink, lit, creep, stalkTo, goalOf, back, coarse }; S = E.S = makeScares(E);
+  chapters = { 1: chapter1(E), 2: chapter2(E), 3: chapter3(E) }; for (const c of Object.values(chapters)) Object.assign(SPAWNS, c.spawn); E.way = way; bag = makeBag(E); load(1); await ready; saveOpt();
   toTitle(); show('load'); renderer.compile(scene, cam); for (let i = 0; i < 3; i++) { tick(.016); film.render(scene, cam); await new Promise(r => setTimeout(r, 0)); } bar(1); renderer.setAnimationLoop(frame);
   $('load').classList.add('tap'); $('pct').textContent = 'แตะหรือคลิกเพื่อเริ่ม'; const go = async () => { removeEventListener('keydown', go); $('load').onclick = null; snd.open(); $('pct').textContent = 'ฟังเสียงฝน'; await new Promise(r => setTimeout(r, 40)); try { await snd.start(); snd.preload(); } catch (e) { console.warn('sound is off', e); } if (coarse && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => { }); toTitle(); }; $('load').onclick = go; addEventListener('keydown', go);
-  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { S, cast, G, P, U, water, ghost, yai, rig, film, renderer, scene, cam, begin, setPhase, die, key, cards, next, finish, store, save, E, opt, tick, snd, press: v => { useHeld = v; usedOnce = false; }, noLock: () => noLock, isOpen: () => open, L: () => L }), Object.defineProperty(window, 'world', { get: () => world });
+  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { S, cast, G, P, U, water, ghost, yai, rig, film, renderer, scene, cam, bag, begin, setPhase, die, key, cards, next, finish, store, save, E, opt, tick, snd, press: v => { useHeld = v; usedOnce = false; }, noLock: () => noLock, isOpen: () => open, L: () => L }), Object.defineProperty(window, 'world', { get: () => world });
 })().catch(e => { console.error(e); $('pct').textContent = 'เปิดเกมไม่สำเร็จ ลองโหลดหน้านี้ใหม่'; });

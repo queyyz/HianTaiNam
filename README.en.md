@@ -27,6 +27,7 @@ A Thai first-person 3D horror game. The title means "haunted under the water". F
 | Run | Shift | Push the left thumb all the way |
 | Use / pick up (hold for some things) | E or click | "ใช้" button |
 | Flashlight | F | "ไฟ" button |
+| Bag | Tab or I | Tap the row of slots at the top |
 | Pause / settings | Esc | II button |
 
 - Your current goal is shown in the top left corner

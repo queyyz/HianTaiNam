@@ -28,6 +28,14 @@ export function chapter3(E) {
     if (!seen) { yai.reach = clamp(1.8 - d / 1.5, 0, 1); yai.walk(tx, tz, 1.15 * Math.max(.55, .95 - .12 * G.fails), dt, 0); push(yai.pos, .26, .2, 1.6); if ((G.yst = (G.yst || 0) - dt) < 0) { G.yst = .62; snd.steps('wade', { v: .5, rate: .8, at: [yai.pos.x, .1, yai.pos.z] }); } } else { yai.root.rotation.z = Math.sin(U.uTime.value * 31) * .006; if (once('p22light')) think('เธอไม่ขยับตอนโดนไฟส่อง', 3); }
     G.fear = Math.max(G.fear, clamp(1.2 - d / 6, 0, 1) * (seen ? .6 : 1)); if (d < .85 && P.y > -.5 && !S().covers() && reachable(yai.pos)) die('ส่องไฟฉายที่นางแม้นไว้ แกจะหยุดนิ่ง แล้วถอยไปที่ประตูเหล็กด้านขวา', yai);
   }
+  // the rooms above the water, for the marks; the tunnel has its own graph in nav
+  const TOP = { room: p => p.x < -15 ? 'gen' : p.x < -9.5 ? 'store' : p.x < -8 ? p.z > -2 ? 'brS' : 'brN' : p.x > 4.05 && p.z < -3.5 ? 'east' : p.x > -4 && p.x < 4 && p.z < -1 ? 'hall' : 'deck', doors: [{ a: 'deck', b: 'hall', x: -1.25, z: -1, nx: 0, nz: -1 }, { a: 'hall', b: 'east', x: 4, z: -5.1, nx: 1, nz: 0 }, { a: 'deck', b: 'brS', x: -8, z: 1.3, nx: -1, nz: 0 }, { a: 'deck', b: 'brN', x: -8, z: -5.1, nx: -1, nz: 0 }, { a: 'brS', b: 'store', x: -9.5, z: 1.3, nx: -1, nz: 0 }, { a: 'brN', b: 'store', x: -9.5, z: -5.1, nx: -1, nz: 0 }, { a: 'store', b: 'gen', x: -15, z: -2.4, nx: -1, nz: 0 }] };
+  const down = () => P.y < -.6 && P.pos.z < 3.2 && P.pos.x > -4.2 && P.pos.x < 15.8, onStair = () => P.pos.x < -2.2 && P.pos.z > -6.4;
+  /** in the tunnel: the doorway, but round the two pillars in the middle of the passage */
+  const PILLARS = [3, 7], hits = (ax, az, bx, bz, r) => PILLARS.find(px => { const dx = bx - ax, dz = bz - az, u = clamp(((px - ax) * dx + (-7.4 - az) * dz) / (dx * dx + dz * dz || 1e-6), 0, 1); return Math.hypot(ax + dx * u - px, az + dz * u + 7.4) < r; });
+  const swim = (x, y, z) => { const t = E.way(x, y, z), a = P.pos, px = hits(a.x, a.z, t[0], t[2], .72); if (px === undefined) return t; let best = t, l = 1e9; for (const cx of [px - 1, px + 1]) for (const cz of [-8.4, -6.4]) { const n = Math.hypot(cx - a.x, cz - a.z), s = n + Math.hypot(t[0] - cx, t[2] - cz) + (n < .4 || hits(a.x + (cx - a.x) / n * .3, a.z + (cz - a.z) / n * .3, cx, cz, .6) !== undefined ? 50 : 0) + (hits(cx, cz, t[0], t[2], .6) !== undefined ? 2 : 0); if (s < l) { l = s; best = [cx, P.y + 1.35, cz]; } } return l > 50 ? t : best; };
+  /** upstairs and tunnel are joined by one stair */
+  const above = (x, y, z, t) => down() ? { p: onStair() ? [-3.1, .9, -1.5] : P.pos.x < -1.5 ? [-3.1, P.y + 1.6, -5.6] : swim(-3.1, P.y + 1.4, -7.4), t: 'บันได' } : { p: E.way(x, y, z, TOP), t }, below = (x, y, z, t) => down() ? { p: onStair() ? [-3.1, P.y + .9, -7.4] : swim(x, y, z), t } : { p: E.way(-3.1, .5, -2.1, TOP), t: 'ลงอุโมงค์' };
   const STORE = p => p.x < -8.6;
   /** in the store she no longer runs from the light, she only stops */
   function shelves(dt) {
@@ -108,6 +116,18 @@ export function chapter3(E) {
     goalNow: n => n !== 21 || G.bag.pow ? null : G.bag.fit ? ['โยกคันสตาร์ตเครื่องปั่นไฟ', 'คันโยกอยู่ที่ตู้ไฟ ข้างประตูในห้องเครื่องปั่นไฟ'] : G.bag.f1 && G.bag.f2 ? ['ใส่ฟิวส์ที่ตู้ไฟ', 'ตู้ไฟอยู่ข้างประตูในห้องเครื่องปั่นไฟ'] : ['หาฟิวส์สองตัวในคลังพัสดุ', 'ออกประตูห้องเครื่อง ข้ามสะพานฝั่งซ้าย ตัวหนึ่งอยู่บนโต๊ะช่าง อีกตัวอยู่ในล็อกเกอร์ห้องเครื่องปั่นไฟ'],
     slabs: [[-19.6, -8, -7, 2.6, -.15], [-4, 4, -7, -1, -.15], [-8, 8, -1, 3.2, -.15], [4, 15, -6.1, -4.1, -.15]], murk: .34, dive: 24, things,
     spawn: { 20: [-6, 7.6, 0], 21: [-.4, -5.2, .3], 22: [5.8, 2.1, 0, PL], 23: [11.4, -5.1, -1.57] },
+    marks() {
+      const n = G.phase, b = G.bag; if (n === 20) return [G.eng ? above(-.6, 1.6, -6.8, 'ลำดับวาล์ว') : { p: [-1, 1.15, -.9] }];
+      if (n === 21) { if (!b.pow) return b.fit || b.f1 && b.f2 ? [above(-15.3, 1.5, -4.2, 'ตู้ไฟ')] : [!b.f1 && above(-13.4, 1.05, -6.3, 'ฟิวส์'), !b.f2 && above(-18.9, 1.1, .6, 'ฟิวส์')]; const k = SEQ[turned()]; return [k ? below(...VALVE[k], 'วาล์ว ' + TH[k]) : below(6.35, -1.85, 1.75, 'สมุด')]; }
+      const tell = b.shut && pages() === 3 && !b.heard && { ...above(4.12, 1.2, -5.1, 'อ่านให้นางแม้นฟัง'), side: true };
+      if (n === 22) return [!b.shut ? above(P.pos.x > 4.2 ? 4.15 : 5, 1.2, -5.1, 'ประตูเหล็ก') : above(10, 1.15, -4.5, 'กว้าน'), tell]; return n === 23 ? [{ p: [21.6, LAND + 1.4, -5.1] }, tell] : [];
+    },
+    steps() {
+      const n = G.phase, b = G.bag, f = (b.f1 ? 1 : 0) + (b.f2 ? 1 : 0); if (n === 20) return { s: [['ไขกุญแจห้องเครื่อง', !!G.eng], ['อ่านลำดับเปิดวาล์วที่ผนัง', false]] };
+      if (n === 21 && !b.pow) return { t: 'เดินเครื่องปั่นไฟก่อน', s: [[`หาฟิวส์ในคลังพัสดุ ${TH[f]}/๒`, f === 2], ['ใส่ฟิวส์ที่ตู้ไฟ', !!b.fit], ['โยกคันสตาร์ต', false]] };
+      if (n === 21) return { s: [...SEQ.map((v, i) => ['หมุนวาล์ว ' + TH[v], i < turned()]), ['เก็บสมุดเรียกชื่อ', false]] }; if (n === 22) return { s: [['ออกประตูเหล็กแล้วปิดตามหลัง', !!b.shut], ['หมุนกว้านเปิดบานกลาง', false]] };
+    },
+    items() { const n = G.phase, b = G.bag, f = (b.f1 ? 1 : 0) + (b.f2 ? 1 : 0); return ['torch', n === 20 && !G.eng && 'gkey', n === 21 && 'order', n < 22 && !b.fit && f && ['fuse', f], pages() && ['page', pages()], n >= 22 && 'roll'].filter(Boolean); },
     goals: {
       20: ['ไขกุญแจเข้าห้องเครื่อง', 'ขึ้นบันไดจากท่า ประตูอยู่ใต้ป้ายประตูระบายน้ำ ข้างในมีลำดับเปิดวาล์วติดผนัง'],
       21: ['เปิดวาล์วในอุโมงค์ให้ถูกลำดับ', 'ลำดับคือ ๓ แล้ว ๑ แล้ว ๒ ดับไฟก่อนลงน้ำ เดินตามหลอดไฟเล็ก ๆ ที่ผนัง'],

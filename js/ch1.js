@@ -45,8 +45,8 @@ export function chapter1(E) {
   // ---- the other ending: behind the door
   function behind() {
     let done = false; const call = () => { if (done) return; done = true; G.busy = true; say('k7').then(ok => { if (!ok) return; let t = 0; G.cine = dt => { t += dt; film.f.fade.value = clamp(1 - t / 2.5, 0, 1); if (t > 3.2) E.finish('ตอนจบ คนหลังประตู', 'คุณไม่ได้ขานรับ บานกลางจึงไม่เคยเปิด\nคืนน้ำหลากปีถัดมา มีคนเห็นตะเกียงแกว่งอยู่ที่บ้านหลังสุดท้ายในคุ้งน้ำ และมีเสียงผู้ชายเรียกอยู่หลังประตู', true); }; }); };
-    E.behindCall = call; G.phase = 30; W.bedCol.on = true; D.bed.rotation.y = Math.PI / 2; D.lock.visible = true; D.knife.visible = false; G.bed = 0; water.set(MID); P.pos.set(5.6, 0, .6); P.y = P.eyeY = 0; P.yaw = Math.PI / 2; P.pitch = 0; P.on = false; P.depth = 0; G.busy = false; $('goal').textContent = '';
-    film.f.fade.value = 0; after(1.5, () => think('ห้องนี้... ประตูล็อกจากข้างนอก')); after(6, () => say('y14', [7, .8, 1.8])); after(10.5, () => { snd.play('knock', { v: .6, at: [0, -.2, 6.5] }); }); for (let i = 0; i < 7; i++) after(12 + i * .62, () => snd.steps('step', { v: .8, at: [i * .35, .1, 5.2 - i * .7] })); after(12.5, () => think('มีคนพายเรือมา')); after(17, () => { think('เรียกเขาสิ'); $('goal').textContent = 'เรียกคนข้างนอก'; }); after(32, call);
+    E.behindCall = call; G.phase = 30; W.bedCol.on = true; D.bed.rotation.y = Math.PI / 2; D.lock.visible = true; D.knife.visible = false; G.bed = 0; water.set(MID); P.pos.set(5.6, 0, .6); P.y = P.eyeY = 0; P.yaw = Math.PI / 2; P.pitch = 0; P.on = false; P.depth = 0; G.busy = false; G.calling = false; E.goal();
+    film.f.fade.value = 0; after(1.5, () => think('ห้องนี้... ประตูล็อกจากข้างนอก')); after(6, () => say('y14', [7, .8, 1.8])); after(10.5, () => { snd.play('knock', { v: .6, at: [0, -.2, 6.5] }); }); for (let i = 0; i < 7; i++) after(12 + i * .62, () => snd.steps('step', { v: .8, at: [i * .35, .1, 5.2 - i * .7] })); after(12.5, () => think('มีคนพายเรือมา')); after(17, () => { think('เรียกเขาสิ'); G.calling = true; E.goal(); }); after(32, call);
   }
 
   const things = [
@@ -58,7 +58,7 @@ export function chapter1(E) {
     { p: V(-10.3, 1.12, 1.72), r: 1.7, when: () => G.phase < 7, label: () => 'ส่องกระจก', use: () => { if (once('mirror')) { think('กระจกฝ้า เห็นแต่เงาตัวเอง... กับอีกคน', 2.2); after(1.5, () => S().outOf(nu, -10.3, 1.15, 1.70, 0)); } else think('ไม่มีใคร มีแต่เงาตัวเอง'); } },
     { p: V(-10.9, 1.0, 5.5), r: 1.5, when: () => G.phase < 7, label: () => 'ดูจักรเย็บผ้า', use: () => { think('ผ้ายังคาจักรอยู่ เสื้อเด็กนักเรียน ปักชื่อไว้ครึ่งเดียว', 4); snd.play('clank', { v: .2, rate: 2 }); } },
     { p: V(-12.0, 1.6, 5.9), r: 1.8, when: () => G.phase < 7, label: () => 'ดูรูปถ่าย', use: () => think('ผู้หญิงผมขาวกับลูกสาว หลังรูปเขียนว่า แม่แม้น กับ นวล', 4) },
-    { p: V(0, 1.25, -.2), r: 1.55, when: () => G.phase < 9, label: () => 'ดูรอยระดับน้ำที่เสา', use: () => paper(marks) },
+    { p: V(0, 1.25, -.2), r: 1.55, when: () => G.phase < 9, label: () => 'ดูรอยระดับน้ำที่เสา', use: () => { paper(marks); if (!G.bag.marks) { G.bag.marks = 1; E.keep(); } } },
     { p: V(-13.42, 1.05, -1.25), r: 1.6, when: () => G.phase < 2 && !G.cab, label: () => 'หมุนรหัสตู้', use: () => lockOpen('214', 'ตู้ล็อกด้วยรหัสสามหลัก', () => { G.cab = .01; D.pad.visible = false; snd.play('clank', { v: .6 }); snd.play('door', { v: .4, rate: 1.4 }); after(.75, () => S().outOf(nu, -13.75, 1.45, -1.25, Math.PI / 2)); }) },
     { p: V(-13.6, .75, -1.2), r: 1.8, when: () => G.cab && G.phase < 2, label: () => 'หยิบมือหมุนกว้าน', use: () => { snd.play('clank', { v: .5 }); setPhase(2); think(G.bag.pin ? 'มือหมุนกว้าน ใช้กับกว้านหลังบ้านได้' : 'มือหมุนกว้าน ยังขาดสลัก ในสมุดบอกว่าอยู่ที่โรงเรือ', 4); after(3, () => { if (G.phase === 2 && !yai.m && !yai.root.visible) weep(); }); } },
     { p: V(4.6, .7, -7.3), r: 1.8, when: () => G.phase < 3, label: () => G.phase === 2 ? 'หมุนกว้านลดน้ำ' : 'ดูกว้าน', hold: () => G.phase === 2 ? 3.2 : 0, use: winch, tick: d => { D.crank.visible = true; spin(d * 3); if ((G.cl = (G.cl || 0) - d) < 0) { G.cl = .42; snd.play('clank', { v: .45, rate: .8 + Math.random() * .2, at: [4.5, .6, -7.3] }); } } },
@@ -97,7 +97,19 @@ export function chapter1(E) {
       { id: 'back', when: () => G.phase === 5 && P.pos.z > -2.4 && P.pos.x < 4, run: () => S().rush(nu, 5) },
       { id: 'yaibed', when: () => G.phase === 6 && P.pos.x > 5.4 && P.pos.z > -1, run: () => S().behind(nu) },
     ],
-    goalNow: n => n === 1 && G.bag.log ? ['เปิดตู้ในห้องหลังของเรือนเล็ก', 'รหัสคือระดับน้ำของปีที่นวลหายไป ดูรอยที่เสากลางเรือนใหญ่'] : n === 2 && !G.bag.pin ? ['หาสลักกว้านในโรงเรือ', 'โรงเรืออยู่สุดชานหลังบ้าน เดินผ่านครัวแล้วข้ามสะพานไปทางขวา'] : null,
+    marks() {
+      const n = G.phase, w = E.way, up = [7.25, .9, -6.9]; if (P.y < -.7) return [n === 3 ? { p: [-1.3, -.9, 3.1], t: 'กุญแจ' } : { p: P.pos.x > 6.6 && P.pos.z < -3 ? up : [7.25, P.y + 1.3, -3.2], t: 'บันได' }];
+      if (n === 1) return [G.cab ? { p: w(-13.6, .9, -1.2) } : !G.bag.log ? { p: w(-13.5, .95, 2.35) } : !G.bag.marks ? { p: w(0, 1.25, -.2) } : { p: w(-13.42, 1.05, -1.25) }];
+      if (n === 2) return [{ p: G.bag.pin ? w(4.6, .8, -7.3) : w(13.35, .95, -8.4) }]; if (n === 3) return [{ p: w(...up), t: 'บันได' }];
+      return n === 0 || n === 5 ? [{ p: w(3.93, 1.15, .5) }] : n === 6 ? [{ p: w(5, .85, -2.5) }] : n === 7 ? [{ p: w(.78, .9, 5.93), t: 'เรือ' }] : n === 30 ? [{ p: [4.14, 1.15, .5] }] : [];
+    },
+    steps() {
+      if (G.phase === 1 && G.cab) return { s: [['เปิดตู้ในห้องหลังของเรือนเล็ก', true], ['หยิบมือหมุนกว้าน', false]] };
+      if (G.phase === 1) return { s: [['อ่านสมุดบันทึกที่เรือนเล็ก', !!G.bag.log], ['ดูรอยระดับน้ำที่เสากลางเรือนใหญ่', !!G.bag.marks], ['เปิดตู้ในห้องหลังของเรือนเล็ก', false]] };
+      if (G.phase === 2) return { s: [['หยิบมือหมุนกว้าน', true], ['หาสลักกว้านในโรงเรือ', !!G.bag.pin], ['หมุนกว้านที่ชานหลังบ้าน', false]] };
+    },
+    items() { const n = G.phase, b = G.bag; return n === 30 ? ['torch'] : ['torch', b.log && 'log', n < 3 && b.pin && 'pin', n === 2 && 'crank', (n === 4 || n === 5) && 'key', n === 7 && 'knife'].filter(Boolean); },
+    goalNow: n => n === 1 && G.cab ? ['หยิบมือหมุนกว้าน', 'มือหมุนอยู่ในตู้ที่เปิดแล้ว ในห้องหลังของเรือนเล็ก'] : n === 30 ? G.calling ? ['เรียกคนข้างนอก', 'เดินไปที่ประตู'] : null : n === 1 && G.bag.log ? ['เปิดตู้ในห้องหลังของเรือนเล็ก', 'รหัสคือระดับน้ำของปีที่นวลหายไป ดูรอยที่เสากลางเรือนใหญ่'] : n === 2 && !G.bag.pin ? ['หาสลักกว้านในโรงเรือ', 'โรงเรืออยู่สุดชานหลังบ้าน เดินผ่านครัวแล้วข้ามสะพานไปทางขวา'] : null,
     spawn: { 0: [0, 5.1, 0], 1: [2.6, .4, -1.2], 2: [-3.0, -1.25, 1.2], 3: [5.4, -6.4, -.6], 5: [7.2, -7.1, 1.2], 7: [5.4, -.4, 1.2] },
     goals: {
       0: ['เข้าไปดูในบ้าน', 'ประตูหน้าบ้านเปิดอยู่ มีเสียงคนอยู่หลังประตูห้องด้านขวา'],

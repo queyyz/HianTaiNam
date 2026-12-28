@@ -1,6 +1,6 @@
 // Chapter 2. The school: she stands before the staff room calling the roll. Only the flood signal, seven strokes on the bell, moves her.
 import { School, LOW2, HIGH2, SAG, HATS, BIRDS, CHAIRS } from './school.js';
-import { RULES, DIARY } from './script.js';
+import { RULES, DIARY, BOARD } from './script.js';
 const TH = n => String(n).replace(/\d/g, d => '๐๑๒๓๔๕๖๗๘๙'[d]), POST = [6.5, 4.35], BELL = [-13.2, 3.7], BACK = p => p.z < -3.05 || p.x < -12 && p.z < 2;
 export function chapter2(E) {
   const { G, P, U, V, $, clamp, lerp, ease, snd, water, ghost, after, once, say, think, hush, setPhase, choice, die, hunt, paper, lockOpen, flash, cam, film, yai, creep, doubles: [nu, ma] } = E, S = () => E.S; let W, D;
@@ -45,11 +45,12 @@ export function chapter2(E) {
   }
 
   const pad = () => lockOpen(`${HATS}${BIRDS}${CHAIRS}`, 'ตู้เก็บของล็อกด้วยรหัสสามหลัก', () => { G.cab = .01; D.pad.visible = false; snd.play('clank', { v: .6 }); snd.play('door', { v: .4, rate: 1.4 }); });
-  const early = () => G.phase < 13;
+  const early = () => G.phase < 13, note = k => { if (!G.bag[k]) { G.bag[k] = 1; E.keep(); } };
+  const CLUES = [['a', 'hat', [-6.2, 1.75, -2.8], 'หมวก', 'นับหมวกบนราว ห้อง ป.๑'], ['lib', 'bird', [-8.2, 1.9, -9], 'นก', 'นับนกกระดาษ ห้องสมุด'], ['can', 'chair', [-1, 1.4, -8.6], 'เก้าอี้', 'นับเก้าอี้ที่ยกขึ้นโต๊ะ โรงอาหาร']];
   const things = [
-    { p: V(-7.0, 1.5, 2.9), r: 1.7, label: () => 'อ่านระเบียบการตีระฆัง', use: () => paper(RULES) },
+    { p: V(-7.0, 1.5, 2.9), r: 1.7, label: () => 'อ่านระเบียบการตีระฆัง', use: () => { paper(RULES); note('rules'); } },
     { p: V(-8.85, 1.5, .3), r: 3.2, label: () => 'ดูกระดานดำ', use: () => think('รายชื่อ ๑๒ คน มีเครื่องหมายมาแล้ว ๑๑ คน ชื่อสุดท้ายถูกวงไว้... เข้ม', 4.5) },
-    { p: V(-1.0, 1.55, -2.85), r: 4.4, when: early, label: () => 'อ่านกระดานดำ', use: () => paper('<h3>บนกระดาน ห้อง ป.๒</h3><p>เลขตู้เก็บของ ใครลืมให้ไปนับเอาเอง</p><ul><li>ตัวแรก<b>หมวกบนราว ห้อง ป.๑</b></li><li>ตัวกลาง<b>นกกระดาษ ห้องสมุด</b></li><li>ตัวท้าย<b>เก้าอี้ที่ยกขึ้นโต๊ะ โรงอาหาร</b></li></ul><p>ห้องสมุดกับโรงอาหารอยู่ด้านหลัง ออกประตูหลังห้องนี้</p>') },
+    { p: V(-1.0, 1.55, -2.85), r: 4.4, when: early, label: () => 'อ่านกระดานดำ', use: () => { paper(BOARD); note('board'); } },
     { p: V(-11.4, .75, -6.5), r: 1.8, when: early, label: () => 'อ่านกระดาษในเครื่องพิมพ์ดีด', use: () => { think('พิมพ์ซ้ำอยู่ประโยคเดียวเต็มหน้า... นับให้ครบ นับให้ครบ นับให้ครบ', 4.5); if (once('type')) after(1.6, () => { let i = 0; const k = () => { if (i++ < 7) { snd.play('clank', { v: .3, rate: 2.4, at: [-11.4, .7, -6.5] }); after(.16, k); } }; k(); }); } },
     { p: V(-4.8, 1.0, -11.2), r: 1.7, when: early, label: () => 'เปิดตู้หนังสือ', use: () => { snd.play('door', { v: .5, rate: 1.2 }); if (once('lcab')) S().outOf(nu, -4.95, 1.45, -11.2, -Math.PI / 2); else think('มีแต่สมุดเรียนเปียกน้ำ'); } },
     { p: V(3.5, .9, -10.2), r: 1.6, when: early, label: () => 'เปิดฝาโอ่ง', use: () => { snd.play('clank', { v: .4 }); if (once('jar')) { think('น้ำเต็มโอ่ง มองไม่เห็นก้น', 1.6); after(1.1, () => S().hands(2, { x: 3.5, y: .55, z: -10.2 })); } else think('ไม่อยากเปิดอีกแล้ว'); } },
@@ -57,7 +58,7 @@ export function chapter2(E) {
     { p: V(-2.6, 1.0, 2.25), r: 1.8, when: () => G.phase < 12 && G.cab, label: () => 'หยิบไม้ตีระฆัง', use: () => { snd.play('clank', { v: .4, rate: 1.4 }); setPhase(12); think('ไม้ตีระฆัง ระฆังแขวนอยู่ที่ศาลาสุดระเบียงอีกฝั่ง'); } },
     { p: V(-13.25, 1.7, 4.6), r: 2.0, when: early, label: () => G.phase < 12 ? 'ดูระฆัง' : G.ring ? `ตีระฆัง (ตีแล้ว ${TH(G.ring)} ที)` : 'ตีระฆัง', use: () => { if (G.phase < 12) return think('ระฆังทำจากรางรถไฟ ไม่มีไม้ตี'); G.ring = (G.ring || 0) + 1; G.ringT = G.t; swing(1); snd.play('bell', { v: .8, at: [-13.25, 1.7, 4.6], rate: .97 + Math.random() * .04, rev: .5 }); } },
     { p: V(6.5, 1.05, 3.1), r: 1.8, when: () => G.phase === 13 && !G.staff, label: () => 'เปิดประตูห้องพักครู', hold: () => 1.2, use: openStaff },
-    { p: V(7.5, .8, -1.85), r: 1.8, when: () => G.phase >= 13, label: () => 'อ่านบันทึกครูใหญ่', use: () => { paper(DIARY); G.read = 1; } },
+    { p: V(7.5, .8, -1.85), r: 1.8, when: () => G.phase >= 13, label: () => 'อ่านบันทึกครูใหญ่', use: () => { paper(DIARY); G.read = 1; note('diary'); } },
     { p: V(7.7, 1.62, -2.9), r: 2.0, when: () => G.phase >= 13, label: () => 'ดูรูปนักเรียน', use: () => think('นักเรียน ๑๒ คน คนสุดท้ายหน้าถูกขูดออก ใต้รูปเขียนว่า เข้ม', 4.5) },
     { p: V(6.35, 1.36, -2.86), r: 1.8, when: () => G.phase === 13, label: () => 'หยิบกุญแจห้องเครื่อง', use: takeKey },
     { p: V(3.1, 1.05, .9), r: 1.7, when: () => G.phase === 14 && !G.inner, label: () => 'ถอดกลอนประตูข้าง', hold: () => 1.6, use: () => { snd.play('clank', { v: .5 }); snd.play('door', { v: .7, at: [3, 1, .9] }); G.inner = .01; W.innerCol.on = false; }, tick: d => { if ((G.cl = (G.cl || 0) - d) < 0) { G.cl = .35; snd.play('clank', { v: .25, rate: 1.5 }); } } },
@@ -82,6 +83,20 @@ export function chapter2(E) {
       { id: 'staff', when: () => G.phase === 13 && P.pos.x > 3.2 && P.pos.z < 1.5, run: () => S().hang(nu) },
     ], slabs: [[-9, 9, -3, 3, 0]], things,
     spawn: { 10: [-6, 7.2, 0], 11: [-1.4, 4.2, -.9], 12: [-1.0, 1.4, 1.4], 13: [-4.2, 1.6, -1.2], 14: [5.4, -.6, .6] },
+    marks() {
+      const n = G.phase, b = G.bag, w = E.way, r = this.nav.room(P.pos); if (n === 10) return [{ p: w(.4, 1.4, 4.3) }]; // as far as one may go: she stands at the end
+      if (n === 11) { if (G.cab) return [{ p: w(-2.6, 1.1, 2.25), t: 'ไม้ตีระฆัง' }]; if (!b.board) return [{ p: w(-1, 1.6, -2.85), t: 'กระดาน' }]; const left = CLUES.filter(c => !b[c[1]]); return left.length ? left.map(c => ({ p: w(...c[2]), t: c[3] })) : [{ p: w(-2.42, 1.1, 2.3), t: 'ตู้' }]; }
+      if (n === 12) return [b.rules ? { p: w(-13.25, 1.8, 4.6), t: 'ระฆัง' } : { p: w(-7, 1.6, 2.9), t: 'ระเบียบ' }];
+      if (n === 13) { if (G.staff) return [{ p: w(6.35, 1.45, -2.86), t: 'กุญแจ' }]; const by = r === 'pav' || r === 'ver' && P.pos.x < -5 ? [-6, 1.35, 2.7] : r === 'a' ? [-2.7, 1.35, 0] : r === 'b' ? [1.7, 1.35, 3.2] : null; return [{ p: by || w(6.5, 1.15, 3.1) }]; } // through the classrooms, not along the veranda where she comes
+      return n === 14 ? [G.inner ? { p: w(-6, .6, 8.3), t: 'เรือ' } : { p: [3.1, 1.15, .9], t: 'ประตูข้าง' }] : [];
+    },
+    goalNow: n => n === 11 && G.cab ? ['หยิบไม้ตีระฆัง', 'อยู่ในตู้ที่เปิดแล้ว ห้อง ป.๒'] : null,
+    steps() {
+      const n = G.phase, b = G.bag; if (n === 11 && G.cab) return { s: [['เปิดตู้เก็บของ ห้อง ป.๒', true], ['หยิบไม้ตีระฆังในตู้', false]] };
+      if (n === 11) return { s: [['อ่านกระดานดำ ห้อง ป.๒', !!b.board], ...(b.board ? CLUES.map(c => [c[4], !!b[c[1]]]) : []), ['เปิดตู้เก็บของ ห้อง ป.๒', false]] };
+      if (n === 12) return { s: [['อ่านระเบียบการตีระฆัง ห้อง ป.๑', !!b.rules], ['ตีระฆังด้วยสัญญาณน้ำมา', false]] }; if (n === 13) return { s: [['เปิดประตูห้องพักครู', !!G.staff], ['หยิบกุญแจห้องเครื่อง', false]] }; if (n === 14) return { s: [['ถอดกลอนประตูข้าง', !!G.inner], ['ลงเรือที่ท่าน้ำ', false]] };
+    },
+    items() { const n = G.phase, b = G.bag; return ['torch', b.board && n < 12 && 'board', b.rules && n < 13 && 'rules', n === 12 && 'mallet', n >= 14 && 'gkey', b.diary && 'diary'].filter(Boolean); },
     goals: {
       10: ['ไปห้องพักครูที่สุดระเบียง', 'ขึ้นจากท่าแล้วเดินไปทางขวาจนสุด'],
       11: ['หาทางเรียกครูออกจากหน้าห้อง', 'เปิดตู้ในห้อง ป.๒ วิธีหารหัสอยู่บนกระดาน ต้องออกประตูหลังไปนับของในห้องสมุดกับโรงอาหาร'],
@@ -102,6 +117,7 @@ export function chapter2(E) {
       if (n === 13) { ghost.show('hunt', -.5, HIGH2 - .17, 4.3, Math.PI / 2); G.lureT = G.t + 42; } if (n === 14) { ghost.show('hunt', 4.5, HIGH2 - .17, 4.3, 0); G.hold13 = G.t + 6; yai.m = { lit: 0, gone: 14 }; }
     },
     events(dt) {
+      if (G.phase < 12 && G.bag.board) { const c = CLUES.find(c => c[0] === this.nav.room(P.pos)); if (c && Math.hypot(P.pos.x - c[2][0], P.pos.z - c[2][2]) < 3.4) note(c[1]); }
       const { x, z } = P.pos, onVer = z > 3 && x > -9 && x < 9;
       if (G.phase === 10 && once('p10radio')) after(1, async () => { if (await say('r7')) say('r8'); });
       if (G.phase < 13 && z < 5.2 && !G.ask && !E.talking() && once('p10roll')) after(1, roll);
