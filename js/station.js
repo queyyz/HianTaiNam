@@ -6,7 +6,7 @@ export const W3 = -2.6, FL = -4.9, PL = -2.85, LAND = -2.35;
 export const VALVE = { 1: [15.1, -1.75, -7.4], 2: [5.8, -1.75, 2.75], 3: [8.2, -1.75, -16.25] };
 
 export class Station extends Kit {
-  constructor(scene) { super(scene, 91); this.deck(); this.house(); this.store(); this.tunnel(); this.bridge(); this.outside(); this.flush(); }
+  constructor(scene) { super(scene, 91); this.deck(); this.house(); this.store(); this.tunnel(); this.bridge(); this.outside(); this.mapBoard(3, -2.9, 1.55, -.84, 1.3); this.flush(); }
   deck() {
     this.slab(-8, 8, -1, 3.2, 0, .3); this.slab(-8, -4, -7, -1, 0, .3); this.box('conc', 1.5, -3.2, 3.3, 13, 5.8, .3, { s: 2.6 }); this.box('conc', -7.5, -3.2, 3.3, 1, 5.8, .3, { s: 2.6 }); this.box('conc', 8, -3.2, -1.2, .3, 5.8, 9, { s: 2.6 }); this.box('conc', -8, -3.2, -1.9, .3, 5.8, 10.4, { s: 2.6 });
     this.steps('z', 3.2, 7, 0, LAND, -7, -5, 14); this.slab(-7, -5, 6.98, 9, LAND, .4); for (const x of [-7.05, -4.95]) { this.col(x - .08, x + .08, 3.2, 9.1, -4, 1.2); for (let i = 0; i <= 4; i++) { const t = i / 4; this.box('iron', x, LAND * t + .45, 3.2 + 3.8 * t, .05, .95, .05); } this.box('iron', x, LAND / 2 + .92, 5.1, .05, .05, 4.5, { rx: Math.atan2(-LAND, 3.8) }); } this.col(-7, -5, 9, 9.1, LAND - .1, LAND + 1.2);

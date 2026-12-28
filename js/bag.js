@@ -1,5 +1,6 @@
 // What to do next and what you carry: the goal with its steps, marks that point the way, the belt of slots and the bag.
 // A chapter gives marks() -> [{ p: [x,y,z], t: label, side }], steps() -> { t: title, s: [[text, done]] } and items() -> [id or [id, count]].
+// mapAt { id, phase, p } is the plan at the entrance: it has a faint mark of its own in that first phase, until it is read.
 import { LOG, RULES, DIARY, ORDER, PAGE1, PAGE2, PAGE3, BOARD } from './script.js';
 const SHEET = ['torch', 'log', 'crank', 'pin', 'key', 'knife', 'board', 'rules', 'mallet', 'diary', 'gkey', 'order', 'fuse', 'page', 'roll']; // order of the pictures in assets/item/items.webp, five a row
 const TH = n => String(n).replace(/\d/g, d => '๐๑๒๓๔๕๖๗๘๙'[d]), SLOTS = 6;
@@ -58,7 +59,7 @@ export function makeBag(E) {
     const s = Math.round(d) + ' ม.'; if (e.children[1].textContent !== s) e.children[1].textContent = s; if (e.children[2].textContent !== (m.t || '')) e.children[2].textContent = m.t || '';
   }
   function update() {
-    if ((next -= 1) < 0) { next = 8; goal(); next = 8; sync(); const at = new Map(); for (const m of goalOf() && E.L().marks?.() || []) { if (!m) continue; const k = m.p.map(n => n.toFixed(1)).join(), o = at.get(k); if (!o) at.set(k, { ...m }); else if (m.t && !o.t?.includes(m.t)) o.t = o.t ? o.t + ' · ' + m.t : m.t; } marks = [...at.values()].slice(0, pins.length); } // two things through one doorway share one mark
+    if ((next -= 1) < 0) { next = 8; goal(); next = 8; sync(); const at = new Map(); const L = E.L(), map = L.mapAt, seen = map && (G.phase !== map.phase || G.bag[map.id]); for (const m of goalOf() ? [...L.marks?.() || [], !seen && map && { p: map.p, t: 'แผนที่', side: true }] : []) { if (!m) continue; const k = m.p.map(n => n.toFixed(1)).join(), o = at.get(k); if (!o) at.set(k, { ...m }); else if (m.t && !o.t?.includes(m.t)) o.t = o.t ? o.t + ' · ' + m.t : m.t; } marks = [...at.values()].slice(0, pins.length); } // two things through one doorway share one mark
     if (newT && G.t > newT) { newT = 0; $('got').hidden = true; $('belt').classList.remove('new'); } $('goal').classList.toggle('how', G.t - G.goalT < 11 || G.t - G.goalT > 70);
     const ok = opt.mark && !G.cine && !G.dead && !E.S.covers(); pins.forEach((e, i) => { const m = ok && marks[i]; e.hidden = !m; if (m) place(e, m); });
   }

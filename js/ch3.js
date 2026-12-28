@@ -2,6 +2,7 @@
 import { Station, VALVE, W3, FL, PL, LAND } from './station.js';
 import { roofs } from './gfx.js';
 import { ORDER, PAGE1, PAGE2, PAGE3 } from './script.js';
+import { sheet } from './map.js';
 const TH = '๐๑๒๓', SEQ = [3, 1, 2], NUAN = [22.5, -2.05, -5.1];
 export function chapter3(E) {
   const { G, P, U, V, $, clamp, lerp, ease, snd, water, ghost, yai, after, once, say, think, hush, setPhase, choice, die, paper, flash, reachable, cam, film, clear, push, route, wander, dawn, stalkTo, doubles: [nu, ma] } = E, S = () => E.S; let W, D;
@@ -75,6 +76,7 @@ export function chapter3(E) {
 
   const valve = n => ({ p: V(VALVE[n][0] - (n === 1 ? .15 : 0), VALVE[n][1], VALVE[n][2] - (n === 2 ? .15 : n === 3 ? -.15 : 0)), r: 1.8, when: () => G.phase === 21 && SEQ.indexOf(n) >= turned(), label: () => `หมุนวาล์ว ${TH[n]}`, hold: () => G.bag.pow ? 2.2 : 0, use: () => G.bag.pow ? turn(n) : think('วาล์วไฟฟ้า ไม่มีไฟเลี้ยงก็หมุนไม่ไป ต้องเดินเครื่องปั่นไฟก่อน', 4), tick: d => { D['v' + n].rotation.z -= d * 3; if ((G.cl = (G.cl || 0) - d) < 0) { G.cl = .4; snd.play('clank', { v: .4, rate: .7 + Math.random() * .15 }); } } });
   const things = [
+    { p: V(-2.9, 1.55, -.8), r: 2.2, flat: true, label: () => 'ดูแผนที่', use: () => { paper(sheet(3)); if (!G.bag.map3) { G.bag.map3 = 1; E.keep(); } } },
     { p: V(-1.0, 1.05, -.9), r: 1.8, when: () => G.phase === 20 && !G.eng, label: () => 'ไขกุญแจห้องเครื่อง', hold: () => 1.2, use: () => { snd.play('key', { v: .8 }); snd.play('door', { v: .8, rate: .8 }); G.eng = .01; W.engCol.on = false; } },
     { p: V(-.6, 1.5, -6.8), r: 2.2, when: () => G.phase < 22, label: () => 'อ่านลำดับเปิดวาล์ว', use: () => { paper(ORDER); if (G.phase === 20) { setPhase(21); after(1, () => say('r11')); } } },
     { p: V(1.55, .77, -6.2), r: 1.8, when: () => !G.bag.p1 && !G.bag.shut, label: () => 'หยิบกระดาษที่ฉีก', use: () => page('p1', PAGE1) },
@@ -115,6 +117,7 @@ export function chapter3(E) {
     ],
     goalNow: n => n !== 21 || G.bag.pow ? null : G.bag.fit ? ['โยกคันสตาร์ตเครื่องปั่นไฟ', 'คันโยกอยู่ที่ตู้ไฟ ข้างประตูในห้องเครื่องปั่นไฟ'] : G.bag.f1 && G.bag.f2 ? ['ใส่ฟิวส์ที่ตู้ไฟ', 'ตู้ไฟอยู่ข้างประตูในห้องเครื่องปั่นไฟ'] : ['หาฟิวส์สองตัวในคลังพัสดุ', 'ออกประตูห้องเครื่อง ข้ามสะพานฝั่งซ้าย ตัวหนึ่งอยู่บนโต๊ะช่าง อีกตัวอยู่ในล็อกเกอร์ห้องเครื่องปั่นไฟ'],
     slabs: [[-19.6, -8, -7, 2.6, -.15], [-4, 4, -7, -1, -.15], [-8, 8, -1, 3.2, -.15], [4, 15, -6.1, -4.1, -.15]], murk: .34, dive: 24, things,
+    mapAt: { id: 'map3', phase: 20, p: [-2.9, 1.55, -.8] },
     spawn: { 20: [-6, 7.6, 0], 21: [-.4, -5.2, .3], 22: [5.8, 2.1, 0, PL], 23: [11.4, -5.1, -1.57] },
     marks() {
       const n = G.phase, b = G.bag; if (n === 20) return [G.eng ? above(-.6, 1.6, -6.8, 'ลำดับวาล์ว') : { p: [-1, 1.15, -.9] }];

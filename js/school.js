@@ -7,7 +7,7 @@ const TH = n => String(n).replace(/\d/g, d => '๐๑๒๓๔๕๖๗๘๙'[d
 export const HATS = 5, BIRDS = 8, CHAIRS = 3;
 
 export class School extends Kit {
-  constructor(scene) { super(scene, 23); this.shell(); this.roomA(); this.roomB(); this.roomC(); this.back(); this.library(); this.canteen(); this.bell(); this.outside(); this.flush(); }
+  constructor(scene) { super(scene, 23); this.shell(); this.roomA(); this.roomB(); this.roomC(); this.back(); this.library(); this.canteen(); this.bell(); this.outside(); for (const x of [-8.4, -7.3]) this.box('dark', x, 1.12, 5.6, .07, 1.2, .05); this.mapBoard(2, -7.85, 1.35, 5.66, 1.4); this.flush(); }
   shell() {
     this.boards('wood', -9, 9, -3, 3, 0, 'z'); this.boards('wood', -9, 4, 3, 5.6, 0, 'x'); this.boards('wood', 4, 9, 3, 5.6, SAG, 'x'); this.box('dark', 4, -.18, 4.3, .06, .36, 2.6);
     this.floor(-9, 9, -3, 3, 0); this.floor(-9, 4, 2.9, 5.6, 0); this.floor(4, 9, 3, 5.6, SAG);

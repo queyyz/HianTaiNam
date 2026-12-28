@@ -91,7 +91,7 @@ function clear(a, b, ignore, soft = .12) {
 
 // ---------- things to use: each chapter lists its own
 function pick() {
-  let best = null, bs = .80; const e = cam.position, f = V(0, 0, -1).applyQuaternion(cam.quaternion), d = V(0, 0, 0); for (const t of L.things) { if (t.when && !t.when()) continue; d.subVectors(t.p, e); const l = d.length(); if (l > t.r + .25) continue; const s = d.normalize().dot(f) + (l < .7 ? .1 : 0); if (s > bs && clear(e, t.p, null, t.deep || .45)) { bs = s; best = t; } } return best;
+  let best = null, bs = .80; const e = cam.position, f = V(0, 0, -1).applyQuaternion(cam.quaternion), d = V(0, 0, 0); for (const t of L.things) { if (t.when && !t.when()) continue; d.subVectors(t.p, e); const l = d.length(); if (l > t.r + .25) continue; const s = d.normalize().dot(f) + (l < .7 && !t.flat ? .1 : 0); if (s > bs && clear(e, t.p, null, t.deep || .45)) { bs = s; best = t; } } return best;
 }
 
 // ---------- a question with two answers and a clock

@@ -1,6 +1,7 @@
 // Chapter 2. The school: she stands before the staff room calling the roll. Only the flood signal, seven strokes on the bell, moves her.
 import { School, LOW2, HIGH2, SAG, HATS, BIRDS, CHAIRS } from './school.js';
 import { RULES, DIARY, BOARD } from './script.js';
+import { sheet } from './map.js';
 const TH = n => String(n).replace(/\d/g, d => '๐๑๒๓๔๕๖๗๘๙'[d]), POST = [6.5, 4.35], BELL = [-13.2, 3.7], BACK = p => p.z < -3.05 || p.x < -12 && p.z < 2;
 export function chapter2(E) {
   const { G, P, U, V, $, clamp, lerp, ease, snd, water, ghost, after, once, say, think, hush, setPhase, choice, die, hunt, paper, lockOpen, flash, cam, film, yai, creep, doubles: [nu, ma] } = E, S = () => E.S; let W, D;
@@ -48,6 +49,7 @@ export function chapter2(E) {
   const early = () => G.phase < 13, note = k => { if (!G.bag[k]) { G.bag[k] = 1; E.keep(); } };
   const CLUES = [['a', 'hat', [-6.2, 1.75, -2.8], 'หมวก', 'นับหมวกบนราว ห้อง ป.๑'], ['lib', 'bird', [-8.2, 1.9, -9], 'นก', 'นับนกกระดาษ ห้องสมุด'], ['can', 'chair', [-1, 1.4, -8.6], 'เก้าอี้', 'นับเก้าอี้ที่ยกขึ้นโต๊ะ โรงอาหาร']];
   const things = [
+    { p: V(-7.85, 1.35, 5.7), r: 2.4, flat: true, when: () => P.pos.z > 5.5, label: () => 'ดูแผนที่', use: () => { paper(sheet(2)); if (!G.bag.map2) { G.bag.map2 = 1; E.keep(); } } },
     { p: V(-7.0, 1.5, 2.9), r: 1.7, label: () => 'อ่านระเบียบการตีระฆัง', use: () => { paper(RULES); note('rules'); } },
     { p: V(-8.85, 1.5, .3), r: 3.2, label: () => 'ดูกระดานดำ', use: () => think('รายชื่อ ๑๒ คน มีเครื่องหมายมาแล้ว ๑๑ คน ชื่อสุดท้ายถูกวงไว้... เข้ม', 4.5) },
     { p: V(-1.0, 1.55, -2.85), r: 4.4, when: early, label: () => 'อ่านกระดานดำ', use: () => { paper(BOARD); note('board'); } },
@@ -82,6 +84,7 @@ export function chapter2(E) {
       { id: 'cabin', when: () => G.phase === 12 && P.pos.x < .5 && P.pos.x > -2.4 && P.pos.z < 2.9 && P.pos.z > -2.8, run: () => S().behind(ma) },
       { id: 'staff', when: () => G.phase === 13 && P.pos.x > 3.2 && P.pos.z < 1.5, run: () => S().hang(nu) },
     ], slabs: [[-9, 9, -3, 3, 0]], things,
+    mapAt: { id: 'map2', phase: 10, p: [-7.85, 1.35, 5.7] },
     spawn: { 10: [-6, 7.2, 0], 11: [-1.4, 4.2, -.9], 12: [-1.0, 1.4, 1.4], 13: [-4.2, 1.6, -1.2], 14: [5.4, -.6, .6] },
     marks() {
       const n = G.phase, b = G.bag, w = E.way, r = this.nav.room(P.pos); if (n === 10) return [{ p: w(.4, 1.4, 4.3) }]; // as far as one may go: she stands at the end

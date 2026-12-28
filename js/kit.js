@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { std, flood, tex, U, TIERS } from './gfx.js';
 import { PROPS } from './props.js';
+import { board } from './map.js';
 
 let seed = 7; export const R = (a = 0, b = 1) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); };
 let MATS; const mats = () => MATS ||= {
@@ -86,6 +87,8 @@ export class Kit {
     const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(worldW, worldW * h / w), flood(new THREE.MeshStandardMaterial({ map: t, color: o.tint ?? 0xa39f92, roughness: .9, transparent: !!o.alpha, polygonOffset: true, polygonOffsetFactor: -2 }), { stain: 0 })); m.position.set(x, y, z); m.rotation.set(o.rx || 0, ry, o.rz || 0, 'YXZ'); m.receiveShadow = true; this.scene.add(m); return m;
   }
+  /** the plan of the place on a board facing +z, its paper at z. Call it last: it draws random numbers for the wood */
+  mapBoard(n, x, y, z, w) { this.box('dark', x, y, z - .022, w + .09, w / 2 + .09, .036); this.canvas(1000, 500, board(n), w, x, y, z, 0, { tint: 0x57544b }); }
   lantern(n, x, y, z) {
     this.group(n, x, y, z, () => this.lampOil());
     const f = new THREE.Mesh(new THREE.SphereGeometry(.026, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1.1) })); f.scale.set(.6, 1.5, .6); f.position.y = -.665; this.dyn[n].add(f); return this.dyn[n];

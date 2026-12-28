@@ -7,7 +7,7 @@ import { Kit, R } from './kit.js';
 export const GROUND = -2.2, LOW = -2.05, MID = -0.22, HIGH = 0.42;
 
 export class House extends Kit {
-  constructor(scene) { super(scene, 7); this.house(); this.furnish(); this.west(); this.shed(); this.under(); this.outside(); this.flush(); }
+  constructor(scene) { super(scene, 7); this.house(); this.furnish(); this.west(); this.shed(); this.under(); this.outside(); this.mapBoard(1, 1.15, 1.5, 3.09, .98); this.flush(); }
   // ---- the house
   house() {
     // floors. The hole in the main room is where she first looks up at you.

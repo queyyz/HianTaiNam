@@ -1,6 +1,7 @@
 // Chapter 1. The keeper's house: read, unlock, lower the water, fetch the key, and be caught by the flood.
 import { House, GROUND, LOW, MID, HIGH } from './house.js';
 import { LOG } from './script.js';
+import { sheet } from './map.js';
 const DOOR = [4.6, 1.3, .5], WEST = p => p.x < -4.15;
 export function chapter1(E) {
   const { G, P, U, V, $, clamp, lerp, ease, snd, water, ghost, after, once, say, think, hush, talking, setPhase, choice, die, hunt, paper, lockOpen, flash, cam, film, opt, yai, creep, lit, doubles: [nu, ma] } = E, S = () => E.S; let W, D;
@@ -50,6 +51,7 @@ export function chapter1(E) {
   }
 
   const things = [
+    { p: V(1.15, 1.5, 3.12), r: 2, flat: true, label: () => 'ดูแผนที่', use: () => { paper(sheet(1)); if (!G.bag.map1) { G.bag.map1 = 1; E.keep(); } } },
     { p: V(4.14, 1.05, .5), r: 1.9, when: () => G.phase === 30, label: () => 'เรียกคนข้างนอก', use: () => E.behindCall() },
     { p: V(3.93, 1.05, .5), r: 1.7, when: () => G.phase < 6 && !G.bed, label: () => G.phase === 5 ? 'ไขกุญแจ' : G.phase === 0 ? 'เรียกคนในห้อง' : 'คุยกับยาย', hold: () => G.phase === 5 ? 1.4 : 0, use: door },
     { p: V(-13.5, .78, 2.35), r: 1.7, when: () => G.phase < 9, label: () => 'อ่านสมุดบันทึก', use: () => { paper(LOG); G.bag.log = 1; E.keep(); after(.2, () => E.goal()); } },
@@ -110,6 +112,7 @@ export function chapter1(E) {
     },
     items() { const n = G.phase, b = G.bag; return n === 30 ? ['torch'] : ['torch', b.log && 'log', n < 3 && b.pin && 'pin', n === 2 && 'crank', (n === 4 || n === 5) && 'key', n === 7 && 'knife'].filter(Boolean); },
     goalNow: n => n === 1 && G.cab ? ['หยิบมือหมุนกว้าน', 'มือหมุนอยู่ในตู้ที่เปิดแล้ว ในห้องหลังของเรือนเล็ก'] : n === 30 ? G.calling ? ['เรียกคนข้างนอก', 'เดินไปที่ประตู'] : null : n === 1 && G.bag.log ? ['เปิดตู้ในห้องหลังของเรือนเล็ก', 'รหัสคือระดับน้ำของปีที่นวลหายไป ดูรอยที่เสากลางเรือนใหญ่'] : n === 2 && !G.bag.pin ? ['หาสลักกว้านในโรงเรือ', 'โรงเรืออยู่สุดชานหลังบ้าน เดินผ่านครัวแล้วข้ามสะพานไปทางขวา'] : null,
+    mapAt: { id: 'map1', phase: 0, p: [1.15, 1.5, 3.12] },
     spawn: { 0: [0, 5.1, 0], 1: [2.6, .4, -1.2], 2: [-3.0, -1.25, 1.2], 3: [5.4, -6.4, -.6], 5: [7.2, -7.1, 1.2], 7: [5.4, -.4, 1.2] },
     goals: {
       0: ['เข้าไปดูในบ้าน', 'ประตูหน้าบ้านเปิดอยู่ มีเสียงคนอยู่หลังประตูห้องด้านขวา'],
