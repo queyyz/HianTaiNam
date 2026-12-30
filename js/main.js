@@ -8,6 +8,7 @@ import { makeScares } from './scares.js';
 import { LINES, WHO } from './script.js';
 import { makeBag } from './bag.js';
 import { makeCut } from './cut.js';
+import { makeTally, ENDS } from './tally.js';
 import { chapter1 } from './ch1.js';
 import { chapter2 } from './ch2.js';
 import { chapter3 } from './ch3.js';
@@ -18,7 +19,7 @@ const $ = i => document.getElementById(i), V = (x, y, z) => new THREE.Vector3(x,
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('namkhuen.' + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('namkhuen.' + k, JSON.stringify(v)); } catch { } } };
 // the checkpoint lives in memory; storage is only a copy, because it may be blocked or full
 const SPAWNS = {}; // filled from the chapters; only these phases are checkpoints
-let ck; const save = { get() { if (ck === undefined) { const s = store.get('save', null); ck = s && SPAWNS[s.phase] ? { phase: s.phase, answered: !!s.answered, bag: { ...s.bag } } : null; } return ck; }, set(v) { ck = v; store.set('save', v); } };
+let ck; const save = { get() { if (ck === undefined) { const s = store.get('save', null); ck = s && SPAWNS[s.phase] ? { phase: s.phase, answered: !!s.answered, bag: { ...s.bag }, run: s.run } : null; } return ck; }, set(v, run = tally.id) { ck = v && { ...v, run }; store.set('save', ck); } }, tally = makeTally(store);
 const opt = Object.assign({ mark: true, vol: .9, bright: 1.15, sens: 1, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, q: coarse ? 'low' : 'high' }, store.get('opt', {}));
 if (!TIERS[opt.q]) opt.q = 'mid';
 if (coarse) document.body.classList.add('touch');
@@ -102,7 +103,7 @@ function choice(done, o = {}) {
 }
 function answer(a) { const k = G.ask; if (!k) return; choice(null); k.done(a); }
 function die(why, who = ghost) {
-  if (G.dead) return; G.dead = true; G.fails++; G.busy = true; G.timers.length = 0; hush(); choice(null); G.fear = 1; const f = V(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); G.dieT = 0; P.pitch = 0; if (who !== ghost) ghost.off();
+  if (G.dead) return; G.dead = true; G.fails++; tally.died(); G.busy = true; G.timers.length = 0; hush(); choice(null); G.fear = 1; const f = V(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); G.dieT = 0; P.pitch = 0; if (who !== ghost) ghost.off();
   const w = Math.max(U.uWater.value, P.y + .1), sunk = cam.position.y < U.uWater.value; S.reset(); if (who !== yai) yai.off(); who.show('grab', cam.position.x + f.x * .9, w - 1.1, cam.position.z + f.z * .9, Math.atan2(-f.x, -f.z), 'grab'); snd.play('shriek' + (who.old ? 1 : 0), { v: 1, rev: .5 }); snd.play('stab', { v: .9 }); snd.play('sting', { v: .7 }); snd.steps('wade', { v: 1 });
   $('deadTip').textContent = why; G.cine = dt => { G.dieT += dt; const t = G.dieT; S.stick(who, lerp(.95, .37, clamp(t * 4.5, 0, 1)) - .03 * Math.sin(t * 9), Math.min(1, .25 + t * 4)); film.f.red.value = clamp((t - .5) * .5, 0, .35); if (t > .75) { const d = sunk ? .35 : 2.6; cam.position.y -= dt * d; cam.updateMatrixWorld(); if (cam.position.y < U.uWater.value) film.f.under.value = 1; } if (t > 1.5) film.f.fade.value = clamp(1 - (t - 1.5) * 1.3, 0, 1); if (t > 2.5) { G.cine = null; G.play = false; who.off(); unlock(); show('dead'); } };
 }
@@ -201,8 +202,8 @@ $('again').onclick = () => { begin(save.get()?.phase || 0); }; $('replay').oncli
 const saveOpt = () => { store.set('opt', opt); snd.setVol(opt.vol); film.f.bright.value = opt.bright; document.querySelectorAll('#sQ button').forEach(b => { b.classList.toggle('on', b.dataset.q === opt.q); b.setAttribute('aria-pressed', b.dataset.q === opt.q); }); };
 for (const [id, k] of [['sVol', 'vol'], ['sBri', 'bright'], ['sSen', 'sens']]) { $(id).value = opt[k]; $(id).oninput = e => { opt[k] = +e.target.value; saveOpt(); }; } $('sMark').checked = opt.mark; $('sMark').onchange = e => { opt.mark = e.target.checked; saveOpt(); }; $('sFla').checked = opt.calm; $('sFla').onchange = e => { opt.calm = e.target.checked; saveOpt(); };
 document.querySelectorAll('#sQ button').forEach(b => b.onclick = () => { opt.q = b.dataset.q; film.scale = 1; film.setTier(opt.q); sharpen(TIERS[opt.q].aniso); water.build(opt.q); weather.rain(opt.q); torch.shadow.mapSize.setScalar(TIERS[opt.q].shadow); torch.shadow.map?.dispose(); torch.shadow.map = null; saveOpt(); });
-let titleT = 0; function toTitle() { hush(); G.timers.length = 0; G.play = false; G.cine = null; G.dead = false; choice(null); const s = save.get(); $('cont').hidden = !s || !(s.phase || Object.keys(s.bag).length); G.bag = {}; dawn(0); weather.rainM.visible = true; setPhase(0, true); ghost.show('title', -2.2, U.uWater.value - .12, 8.6, 2.2); film.f.fade.value = 0; chapterList(); film.f.under.value = film.f.red.value = 0; ghost.hand.visible = false; titleT = 0; save.set(s); show('title'); unlock(); }
-function begin(n, resume) { G.answered = n ? !!save.get()?.answered : false; G.play = true; G.bag = (n || resume) && save.get()?.bag ? { ...save.get().bag } : {}; if (!n) { G.ev = {}; G.fails = 0; } restart(n); show(null); lockMouse(); }
+let titleT = 0; function toTitle() { tally.keep(); hush(); G.timers.length = 0; G.play = false; G.cine = null; G.dead = false; choice(null); const s = save.get(); $('cont').hidden = !s || !(s.phase || Object.keys(s.bag).length); G.bag = {}; dawn(0); weather.rainM.visible = true; setPhase(0, true); ghost.show('title', -2.2, U.uWater.value - .12, 8.6, 2.2); film.f.fade.value = 0; chapterList(); film.f.under.value = film.f.red.value = 0; ghost.hand.visible = false; titleT = 0; save.set(s, s?.run); show('title'); unlock(); }
+function begin(n, resume) { tally.at(chapterOf(n), save.get()?.run); G.answered = n ? !!save.get()?.answered : false; G.play = true; G.bag = (n || resume) && save.get()?.bag ? { ...save.get().bag } : {}; if (!n) { G.ev = {}; G.fails = 0; } restart(n); show(null); lockMouse(); }
 const CARDS = [
   ['บทที่ ๑\nบ้านคนเฝ้าประตูน้ำ', 'ปลายฝน พ.ศ. ๒๕๓๘\nน้ำท่วมทั้งอำเภอมาเก้าวันแล้ว', 'คุณชื่อเข้ม เป็นอาสากู้ภัย\nคืนนี้มีสัญญาณไฟขอความช่วยเหลือ จากบ้านหลังสุดท้ายในคุ้งน้ำ', 'เพื่อนในทีมบอกว่าบ้านหลังนั้นไม่มีใครอยู่\nแต่คุณเห็นตะเกียงแกว่งอยู่จริง ๆ'],
   ['คุณหันกลับไปดูในเรือ ไม่มีใคร\nมีแต่รอยน้ำเปียกเป็นรูปคนนั่ง', 'บทที่ ๒\nขานชื่อ', 'น้ำพัดเรือมาติดหน้าโรงเรียนเก่า\nโรงเรียนนี้ปิดไปตั้งแต่น้ำใหญ่ปีสองหก'],
@@ -212,17 +213,18 @@ function cards(list, then) { G.play = false; unlock(); deck = list; after2 = the
 /** end of a chapter: cards, then the first checkpoint of the next one */
 function next(ch) { const n = ch * 10 - 10; store.set('max', Math.max(store.get('max', 0), n)); save.set({ phase: n, answered: G.answered, bag: {} }); opening(ch); }
 /** what a chapter opens with: that night in pictures, then the cards. The new place is built behind the first card. a: picked from the title, so the old checkpoint is only given up once play begins */
-function opening(ch, a) { const c = CARDS[ch - 1], n = ch * 10 - 10, rest = ch > 1 ? c.slice(1) : c, first = () => { if (a !== undefined) save.set(n ? { phase: n, answered: a, bag: {} } : null); G.ev = {}; G.fails = 0; begin(n); }, go = () => { cards(rest, first); setTimeout(() => { if (open === 'cards') load(ch); }, 60); }, roll = () => { show(null); cut.play(ch, go); }; ch > 1 ? cards([c[0]], roll) : roll(); }
+function opening(ch, a) { a === undefined ? tally.at(ch, save.get()?.run) : tally.start(ch); const c = CARDS[ch - 1], n = ch * 10 - 10, rest = ch > 1 ? c.slice(1) : c, first = () => { if (a !== undefined) save.set(n ? { phase: n, answered: a, bag: {} } : null); G.ev = {}; G.fails = 0; begin(n); }, go = () => { cards(rest, first); setTimeout(() => { if (open === 'cards') load(ch); }, 60); }, roll = () => { show(null); cut.play(ch, go); }; ch > 1 ? cards([c[0]], roll) : roll(); }
 function chapterList() { const m = store.get('max', 0); $('chapters').hidden = !m; document.querySelectorAll('#chapters button').forEach(b => { b.hidden = +b.dataset.p > m; b.onclick = () => { opening(+b.dataset.p / 10 + 1, !!save.get()?.answered); }; }); }
-function finish(title, text, redo) { G.cine = null; G.play = false; unlock(); $('endT').textContent = title; $('endText').textContent = text; $('redo').hidden = !redo; show('end'); }
+/** id: one of ENDS */
+function finish(id, text, redo) { G.cine = null; G.play = false; unlock(); tally.show($('tally'), id, ['p1', 'p2', 'p3'].filter(k => G.bag[k]).length); $('end').scrollTop = 0; $('endT').textContent = 'ตอนจบ ' + ENDS[id]; $('endText').textContent = text; $('redo').hidden = !redo; show('end'); }
 $('start').onclick = () => { opening(1, false); }; $('cont').onclick = () => begin(save.get()?.phase || 0, true);
 $('cards').onclick = () => { if (performance.now() - cardT < 350) return; cardT = performance.now(); if (++card < deck.length) $('cards').firstElementChild.textContent = deck[card]; else { const f = after2; after2 = null; f?.(); } };
 document.querySelectorAll('#choice button').forEach(b => b.onclick = () => answer(+b.dataset.a));
 // ---------- input
 addEventListener('keydown', e => { const own = open === 'bag' || open === 'paper' && !!paperBack; if (G.play && (!open || own) && (e.code === 'Tab' || own && e.code.startsWith('Arrow'))) e.preventDefault(); if (e.repeat) return; if (open === 'cards' && (e.code === 'Space' || e.code === 'Enter')) return $('cards').click(); if (G.film && !open) { if (['Space', 'Enter', 'Escape'].includes(e.code)) { e.preventDefault(); cut.stop(); } return; } if (open === 'paper' && (['KeyE', 'Escape', 'Space', 'Enter'].includes(e.code) || own && ['Tab', 'KeyI'].includes(e.code))) { e.preventDefault(); return back(); } if (open === 'lock' && e.code === 'Escape') return back(); if (open === 'bag') return bag.keyDown(e.code); if (open === 'help' && e.code === 'Escape') return helpClose(); if (open) return; if (e.code === 'Tab' || e.code === 'KeyI') return bag.open(); key[e.code] = true; if (e.code === 'KeyE') press(); if (e.code === 'KeyF') lamp(); if (G.ask && (e.code === 'Digit1' || e.code === 'Digit2')) answer(e.code === 'Digit1' ? 1 : 0); if (e.code === 'Escape' || e.code === 'KeyP') pause(); });
 addEventListener('keyup', e => { key[e.code] = false; if (e.code === 'KeyE') useHeld = false; });
-addEventListener('storage', e => { if (e.key === 'namkhuen.save' && !G.play) ck = undefined; }); // played further in another tab
-addEventListener('blur', () => { for (const k in key) key[k] = false; useHeld = false; stick.x = stick.y = 0; }); document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); snd.hold(); } else if (!turned.matches && !(G.play && frozen())) snd.wake(); });
+addEventListener('storage', e => { if (e.key === 'namkhuen.save' && !G.play && open !== 'cards' && open !== 'end') ck = undefined; }); // played further in another tab
+addEventListener('blur', () => { for (const k in key) key[k] = false; useHeld = false; stick.x = stick.y = 0; }); document.addEventListener('visibilitychange', () => { if (document.hidden) { tally.keep(); pause(); snd.hold(); } else if (!turned.matches && !(G.play && frozen())) snd.wake(); });
 for (const n of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(n, () => snd.nudge(), true); // iOS can stop the sound at any time; the next touch brings it back
 let lockErr = 0; document.addEventListener('pointerlockerror', () => { if (++lockErr > 1) noLock = true; }); // embedded pages may forbid it: then drag to look
 document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { lockErr = 0; noLock = false; } else if (performance.now() - lockAt > 1500 && G.play && !open && !G.cine) pause(); });
@@ -243,7 +245,8 @@ function interact(dt) {
 addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); film.resize(); });
 // ---------- the loop
 const timer = new THREE.Timer(); timer.connect(document); let slow = 0, frames = 0;
-function tick(dt) {
+function tick(dt, real = dt) {
+  if (G.play ? open !== 'pause' && open !== 'help' : open === 'cards') tally.add(Math.min(real, 10)); // the clock of the last screen: real time, also where the game itself runs slow, but not a night with the lid closed
   U.uTime.value += dt; const paused = open === 'pause' || open === 'paper' || open === 'lock' || open === 'bag' || open === 'help', still = G.play && paused; if (G.play && !frozen()) { G.lt += dt; if (still) runLines(); }
   if (G.play && !paused) {
     G.t += dt; for (let i = 0; i < G.timers.length; i++) if (G.timers[i].t <= G.t) { const f = G.timers.splice(i--, 1)[0]; f.fn(); }
@@ -257,7 +260,7 @@ function tick(dt) {
   const out = L.outside(cam.position), who = ghost.root.visible ? ghost : yai; if (!still) snd.frame(cam, { dt, out, fear: G.play ? G.fear : 0, wet: P.depth > .05 || cam.position.y < 0, rush: water.moving ? 1 : 0, hum: G.dead || !G.play || G.cine ? 0 : { hunt: .75, lure: .85, chase: .5, called: .8 }[who.mode] || 0, ghost: who.pos, sunk: cam.position.y < U.uWater.value && !!L.dive && G.play, dry: !!rig.dawn });
 }
 const turned = matchMedia('(orientation:portrait) and (pointer:coarse)'); turned.addEventListener('change', () => { if (turned.matches && G.play) snd.hold(); else if (!document.hidden && !(G.play && frozen())) snd.wake(); }); // the turn-your-phone sheet covers everything, so the night waits
-function frame() { timer.update(); if (turned.matches && G.play) return; const raw = timer.getDelta(), dt = clamp(raw, 0, .05); tick(dt); film.render(scene, cam);
+function frame() { timer.update(); if (turned.matches && G.play) return; const raw = timer.getDelta(), dt = clamp(raw, 0, .05); tick(dt, raw); film.render(scene, cam);
   if (raw > 0 && raw < .5 && !document.hidden) { slow += raw; if (++frames === 90) { const ms = slow / 90 * 1000; if (ms > 27 && film.scale > .56) { film.scale = Math.max(.55, film.scale - .12); film.resize(); } else if (ms < 17.6 && film.scale < 1 && (G.upN = (G.upN || 0) + 1) > 4) { film.scale = Math.min(1, film.scale + .06); film.resize(); G.upN = 0; } frames = slow = 0; } } }
 // ---------- start
 (async () => {
@@ -268,5 +271,5 @@ function frame() { timer.update(); if (turned.matches && G.play) return; const r
   chapters = { 1: chapter1(E), 2: chapter2(E), 3: chapter3(E) }; for (const c of Object.values(chapters)) Object.assign(SPAWNS, c.spawn); E.way = way; bag = makeBag(E); cut = E.cut = makeCut(E, torch, bounce); load(1); await ready; saveOpt();
   toTitle(); show('load'); renderer.compile(scene, cam); for (let i = 0; i < 3; i++) { tick(.016); film.render(scene, cam); await new Promise(r => setTimeout(r, 0)); } bar(1); renderer.setAnimationLoop(frame);
   $('load').classList.add('tap'); $('pct').textContent = 'แตะหรือคลิกเพื่อเริ่ม'; const go = async () => { removeEventListener('keydown', go); $('load').onclick = null; snd.open(); $('pct').textContent = 'ฟังเสียงฝน'; await new Promise(r => setTimeout(r, 40)); try { await snd.start(); snd.preload(); } catch (e) { console.warn('sound is off', e); } if (coarse && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => { }); toTitle(); }; $('load').onclick = go; addEventListener('keydown', go);
-  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { cut, S, cast, G, P, U, water, ghost, yai, rig, film, renderer, scene, cam, bag, begin, setPhase, die, key, cards, next, finish, store, save, E, opt, tick, snd, press: v => { useHeld = v; usedOnce = false; }, noLock: () => noLock, isOpen: () => open, L: () => L }), Object.defineProperty(window, 'world', { get: () => world });
+  if (new URLSearchParams(location.search).has('dev')) Object.assign(window, { tally, cut, S, cast, G, P, U, water, ghost, yai, rig, film, renderer, scene, cam, bag, begin, setPhase, die, key, cards, next, finish, store, save, E, opt, tick, snd, press: v => { useHeld = v; usedOnce = false; }, noLock: () => noLock, isOpen: () => open, L: () => L }), Object.defineProperty(window, 'world', { get: () => world });
 })().catch(e => { console.error(e); $('pct').textContent = 'เปิดเกมไม่สำเร็จ ลองโหลดหน้านี้ใหม่'; });

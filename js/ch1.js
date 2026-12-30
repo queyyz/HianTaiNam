@@ -45,7 +45,7 @@ export function chapter1(E) {
   }
   // ---- the other ending: behind the door
   function behind() {
-    let done = false; const call = () => { if (done) return; done = true; G.busy = true; say('k7').then(ok => { if (!ok) return; let t = 0; G.cine = dt => { t += dt; film.f.fade.value = clamp(1 - t / 2.5, 0, 1); if (t > 3.2) E.finish('ตอนจบ คนหลังประตู', 'คุณไม่ได้ขานรับ บานกลางจึงไม่เคยเปิด\nคืนน้ำหลากปีถัดมา มีคนเห็นตะเกียงแกว่งอยู่ที่บ้านหลังสุดท้ายในคุ้งน้ำ และมีเสียงผู้ชายเรียกอยู่หลังประตู', true); }; }); };
+    let done = false; const call = () => { if (done) return; done = true; G.busy = true; say('k7').then(ok => { if (!ok) return; let t = 0; G.cine = dt => { t += dt; film.f.fade.value = clamp(1 - t / 2.5, 0, 1); if (t > 3.2) E.finish('door', 'คุณไม่ได้ขานรับ บานกลางจึงไม่เคยเปิด\nคืนน้ำหลากปีถัดมา มีคนเห็นตะเกียงแกว่งอยู่ที่บ้านหลังสุดท้ายในคุ้งน้ำ และมีเสียงผู้ชายเรียกอยู่หลังประตู', true); }; }); };
     E.behindCall = call; G.phase = 30; W.bedCol.on = true; D.bed.rotation.y = Math.PI / 2; D.lock.visible = true; D.knife.visible = false; G.bed = 0; water.set(MID); P.pos.set(5.6, 0, .6); P.y = P.eyeY = 0; P.yaw = Math.PI / 2; P.pitch = 0; P.on = false; P.depth = 0; G.busy = false; G.calling = false; E.goal();
     film.f.fade.value = 0; after(1.5, () => think('ห้องนี้... ประตูล็อกจากข้างนอก')); after(6, () => say('y14', [7, .8, 1.8])); after(10.5, () => { snd.play('knock', { v: .6, at: [0, -.2, 6.5] }); }); for (let i = 0; i < 7; i++) after(12 + i * .62, () => snd.foot('wood', 0, .6, { v: 1.3, damp: 1, at: [i * .35, .1, 5.2 - i * .7] })); after(12.5, () => think('มีคนพายเรือมา')); after(17, () => { think('เรียกเขาสิ'); G.calling = true; E.goal(); }); after(32, call);
   }

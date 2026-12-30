@@ -48,7 +48,7 @@ button:hover{color:#fff}button:focus-visible,input:focus-visible{outline:2px sol
 
 #air{position:fixed;left:50%;bottom:22px;width:min(260px,44vw);height:5px;margin-left:calc(min(260px,44vw)/-2);background:rgba(0,0,0,.5);border:1px solid rgba(190,215,205,.35)}#air i{display:block;height:100%;background:#a9cbb4;transform-origin:50% 0}
 #chapters{margin-top:10px;color:var(--silt);display:flex;align-items:center;gap:4px;text-shadow:0 1px 8px #000}#chapters button{min-width:46px;text-align:center;font-size:21px}
-#sub.kru,#sub.end,#sub.girl,#sub.boy{color:#a9cbb4}#end #redo+#replay{border-bottom-color:#5d6b58}#end button{margin-right:26px}
+#sub.kru,#sub.end,#sub.girl,#sub.boy{color:#a9cbb4}#end #redo:not([hidden])+#replay{border-bottom-color:#5d6b58}#end button{margin-right:26px}
 @media (max-height:460px){#title #chapters{margin-top:0}#title h1{margin-bottom:0}}
 
 @media (max-height:460px){#bag{place-content:start center}#bag h2{font-size:24px;margin:0}#slots{grid-template-columns:repeat(3,72px);gap:6px}#slots button{width:72px;height:72px;padding:6px}#slots .on{padding:5px}#info{min-height:150px}#itemPic{width:52px;float:left;margin-right:12px}#info h3{font-size:18px}#info p{clear:both;font-size:15px;line-height:1.5}.cols{gap:20px}#bagGoal{margin-top:8px;padding:5px 12px;font-size:15px}#goal{font-size:15px;line-height:1.42}#goal ul+small{display:none}.pin b,.pin span{font-size:13px}}
@@ -74,3 +74,10 @@ button:hover{color:#fff}button:focus-visible,input:focus-visible{outline:2px sol
 #cut p{position:absolute;left:max(5vw,env(safe-area-inset-left));top:calc(9vh + 18px);margin:0;font-size:clamp(17px,1.9vw,22px);line-height:1.6;white-space:pre-line;text-shadow:0 0 5px #000,0 1px 8px #000;opacity:0;transition:opacity .8s}#cut p.on{opacity:1}
 #cut button{position:absolute;right:max(4vw,env(safe-area-inset-right));top:max(1.5vh,env(safe-area-inset-top));z-index:1;min-height:44px;min-width:72px;padding:4px 14px;pointer-events:auto;font-size:17px;color:var(--bone,#d9d3bd);background:rgba(0,0,0,.45);border:0;border-radius:4px;cursor:pointer}#cut kbd{margin-left:.6em}.touch #cut kbd{display:none}
 #cut:not([hidden])~#sub{bottom:calc(9vh + 14px)}
+/* the last screen: the ending on the left, the run in numbers on the right */
+#end{overflow:auto;grid-template-columns:minmax(0,27em) minmax(min-content,23em);gap:20px clamp(28px,6vw,84px);place-content:safe center;align-items:center}
+#tally{border-left:2px solid var(--lamp);padding:2px 0 2px clamp(16px,2.4vw,28px)}#end #tally p{margin:0 0 8px;color:var(--silt);line-height:1.4}#tally p b{display:block;color:var(--foam);font-size:clamp(25px,3vw,34px);line-height:1.35;white-space:nowrap}
+#tally dl{display:grid;grid-template-columns:1fr auto;gap:0 18px;margin:0;font-size:16px;line-height:1.5}#tally dt{color:#b4b99f;white-space:nowrap}#endText{text-wrap:balance}#tally dd{margin:0;text-align:right;white-space:nowrap}#tally dt:nth-of-type(4),#tally dd:nth-of-type(4){margin-top:8px}
+#tally ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:0 20px;font-size:16px}#tally li{position:relative;padding-left:20px;color:var(--silt)}#tally li::before{content:"";position:absolute;left:3px;top:.62em;width:7px;height:7px;border:1px solid #8f957d;transform:rotate(45deg)}#tally li.done{color:#b4b99f}#tally li.done::before{background:var(--lamp);border-color:var(--lamp)}#tally li.now{color:var(--foam);font-weight:700}
+@media (max-width:620px){#end{grid-template-columns:minmax(0,1fr);align-content:safe center}}
+@media (max-height:460px){#end button{font-size:17px;padding-right:18px;white-space:nowrap}#end h2{font-size:26px;margin:0}#end p{font-size:15px;line-height:1.55;margin:4px 0 8px}#tally p b{font-size:24px}#tally dl,#tally ul{font-size:15px;line-height:1.4}}
